@@ -1,0 +1,63 @@
+{
+	"approved" : true,
+	"contentrating" : "Everyone",
+	"description" : "Music: Lo-fi Type Beat - Sweetest Memories\n\nYouTube Music: https://www.youtube.com/watch?v=ff_6UGK3Cjw&ab_channel=Lee\n\nRain Sound Effect Link: https://www.youtube.com/watch?v=J6G0EuPAoKQ&t&ab_channel=FreeSoundLibrary\n_______________________________________________________________\n\nUsed assets:\n\nRain Splash Particle (2): https://steamcommunity.com/sharedfiles/filedetails/?id=2128373241\n\nSimple Visualizer: https://steamcommunity.com/sharedfiles/filedetails/?id=2115341179\n\nNote: Uses a Minimum of GPU Power, Not Recommended For Low Spec Computers.",
+	"file" : "scene.json",
+	"general" : 
+	{
+		"properties" : 
+		{
+			"barcolor" : 
+			{
+				"index" : 0,
+				"order" : 100,
+				"text" : "Bar (Color)",
+				"type" : "color",
+				"value" : "0.25882352941176473 0 0.25882352941176473"
+			},
+			"music" : 
+			{
+				"fraction" : true,
+				"index" : 2,
+				"max" : 1,
+				"min" : 0,
+				"order" : 102,
+				"precision" : 2,
+				"step" : 0.10000000000000001,
+				"text" : "Music",
+				"type" : "slider",
+				"value" : 1
+			},
+			"rainsoundeffect" : 
+			{
+				"fraction" : true,
+				"index" : 1,
+				"max" : 1,
+				"min" : 0,
+				"order" : 101,
+				"precision" : 2,
+				"step" : 0.10000000000000001,
+				"text" : "Rain (Sound Effect)",
+				"type" : "slider",
+				"value" : 0.5
+			},
+			"schemecolor" : 
+			{
+				"index" : 0,
+				"order" : 100,
+				"text" : "ui_browse_properties_scheme_color",
+				"type" : "color",
+				"value" : "0.06667 0.01176 0.14902"
+			}
+		},
+		"supportsaudioprocessing" : true
+	},
+	"preview" : "preview.jpg",
+	"tags" : [ "Vehicle" ],
+	"title" : "BMW M4: Need For Speed 2015 (Audio Responsive)",
+	"type" : "scene",
+	"version" : 2,
+	"visibility" : "public",
+	"workshopid" : "2409540973",
+	"workshopurl" : "steam://url/CommunityFilePage/2409540973"
+}

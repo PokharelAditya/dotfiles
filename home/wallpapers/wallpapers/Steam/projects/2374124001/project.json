@@ -1,0 +1,107 @@
+{
+	"approved" : true,
+	"contentrating" : "Everyone",
+	"description" : "Music: Lo-fi Type Beat - I Need a Girl\r\n\r\nYouTube Music: https://www.youtube.com/watch?v=xVf4Zk8CBj0&ab_channel=Lee\r\n\r\nRain Sound Effect Link: https://www.youtube.com/watch?v=J6G0EuPAoKQ&t&ab_channel=FreeSoundLibrary\r\n_______________________________________________________________\r\n\r\nUsed assets:\r\n\r\nStars: https://steamcommunity.com/sharedfiles/filedetails/?id=2097513175\r\n\r\nFidelity FX: https://steamcommunity.com/sharedfiles/filedetails/?id=2277917763\r\n\r\nRain Splash Particle (2): https://steamcommunity.com/sharedfiles/filedetails/?id=2128373241\r\n\r\nNote: Uses a Minimum of GPU Power, Not Recommended For Low Spec Computers.",
+	"file" : "scene.json",
+	"general" : 
+	{
+		"properties" : 
+		{
+			"color" : 
+			{
+				"index" : 1,
+				"order" : 101,
+				"text" : "Color",
+				"type" : "color",
+				"value" : "1 0 0"
+			},
+			"music" : 
+			{
+				"fraction" : true,
+				"index" : 5,
+				"max" : 1,
+				"min" : 0,
+				"order" : 105,
+				"precision" : 2,
+				"step" : 0.10000000000000001,
+				"text" : "Music",
+				"type" : "slider",
+				"value" : 0.5
+			},
+			"rain" : 
+			{
+				"index" : 4,
+				"order" : 104,
+				"text" : "Rain",
+				"type" : "bool",
+				"value" : true
+			},
+			"rainsound" : 
+			{
+				"fraction" : true,
+				"index" : 6,
+				"max" : 1,
+				"min" : 0,
+				"order" : 106,
+				"precision" : 2,
+				"step" : 0.10000000000000001,
+				"text" : "Rain (Sound Effect)",
+				"type" : "slider",
+				"value" : 0.5
+			},
+			"rainsplash" : 
+			{
+				"index" : 7,
+				"order" : 107,
+				"text" : "Rain Splash",
+				"type" : "bool",
+				"value" : true
+			},
+			"schemecolor" : 
+			{
+				"index" : 0,
+				"order" : 100,
+				"text" : "ui_browse_properties_scheme_color",
+				"type" : "color",
+				"value" : "0.01569 0.08627 0.08627"
+			},
+			"tint" : 
+			{
+				"index" : 0,
+				"order" : 100,
+				"text" : "Tint",
+				"type" : "bool",
+				"value" : true
+			},
+			"tintopacity" : 
+			{
+				"fraction" : true,
+				"index" : 2,
+				"max" : 1,
+				"min" : 0,
+				"order" : 102,
+				"precision" : 2,
+				"step" : 0.10000000000000001,
+				"text" : "Tint Opacity",
+				"type" : "slider",
+				"value" : 0
+			},
+			"waterripple" : 
+			{
+				"index" : 3,
+				"order" : 103,
+				"text" : "Water Ripple",
+				"type" : "bool",
+				"value" : true
+			}
+		}
+	},
+	"preview" : "preview.jpg",
+	"tags" : [ "Vehicle" ],
+	"title" : "Nissan Skyline R34 GT-R V-Spec: Need For Speed 2015",
+	"type" : "Scene",
+	"version" : 8,
+	"visibility" : "public",
+	"workshopid" : "2374124001",
+	"workshopurl" : "steam://url/CommunityFilePage/2374124001"
+}

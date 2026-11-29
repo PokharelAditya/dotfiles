@@ -1,12 +1,12 @@
 [
 {
     "layer": "top",
-    "position": "top",
-    "margin-top": 8,
-    "margin-bottom": 0,
+    "position": "bottom",
+    "margin-top": 0,
+    "margin-bottom": 8,
     "margin-left": 14,
     "margin-right": 14,    
-    "spacing": 0,
+    "spacing": 12,
     "output": ["eDP-1", "eDP-2"],
 
     "include": [
@@ -15,39 +15,29 @@
     ],
     
     "modules-left": [
-        "custom/arch_logo",
-        "hyprland/workspaces",
-        "custom/updates",
-        "wlr/taskbar",
-        "hyprland/window"
+        "clock",
+        "battery",
+        "backlight",
+        "pulseaudio",
     ],
 
     "modules-center": [ 
-        "custom/empty"
+        "hyprland/workspaces",
     ],
 
     "modules-right": [
-        "pulseaudio",
-        "backlight",
-        "bluetooth",
-        "battery",
-        "cpu",
-        "power-profiles-daemon",
         "tray",
-        "custom/notification",
-        "custom/hypridle",
-        "clock"
     ]
 },
 {
     "layer": "top",
-    "position": "top",
-    "margin-top": 8,
-    "margin-bottom": 0,
+    "position": "bottom",
+    "margin-top": 0,
+    "margin-bottom": 8,
     "margin-left": 14,
     "margin-right": 14,    
-    "spacing": 0,
-    "output": ["huaweiTab"],
+    "spacing": 12,
+    "output": ["lenovoMonitor", "huaweiTab", "redmiPhone", "HDMI-A-1", "DP-1"],
 
     "include": [
         "~/.config/ml4w/settings/waybar-quicklinks.json",
@@ -55,16 +45,15 @@
     ],
     
     "modules-left": [
-        "hyprland/workspaces",
-        "wlr/taskbar",
-    ],
-
-    "modules-center": [ 
         "custom/empty"
     ],
 
+    "modules-center": [ 
+        "hyprland/workspaces",
+    ],
+
     "modules-right": [
-        "hyprland/window"
+        "custom/empty"
     ]
 },
 ]

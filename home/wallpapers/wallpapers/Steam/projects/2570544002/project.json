@@ -1,0 +1,54 @@
+{
+	"contentrating" : "Everyone",
+	"description" : "My other works: https://steamcommunity.com/sharedfiles/filedetails/?id=1715280001\n\nMusic: FINIVOID - Infinite\nSoundcloud: https://soundcloud.com/finivoid/infinite\nSpotify: https://open.spotify.com/track/5xagEYmWDkvKxMEqd6OtmO?si=7915f4e4a1a246d1\n\nFINIVOID lnks: \nVK: https://vk.com/finivoid\nYT: https://www.youtube.com/channel/UC6f4G1vm0Yooe3ryr0yJswQ\nSoundcloud: https://soundcloud.com/finivoid\nSpotify: https://open.spotify.com/artist/3NrN6TiwnBL1etcW0RmYoS?si=Qz8hlpmMTjOZpX5QavxaNQ\n\nMy youtube: https://www.youtube.com/channel/UCKs55vvcXX0JoUztu1klUyw\n\n_______________________________________________________________\n\nUsed assets:\nIdle mouse cursor snoozes: https://steamcommunity.com/sharedfiles/filedetails/?id=2097549174\nMouse Interactive Particle System:\nhttps://steamcommunity.com/sharedfiles/filedetails/?id=2109675261",
+	"file" : "scene.json",
+	"general" : 
+	{
+		"properties" : 
+		{
+			"audiovizualizator" : 
+			{
+				"index" : 0,
+				"order" : 100,
+				"text" : "Audio visualizer",
+				"type" : "bool",
+				"value" : true
+			},
+			"glexks5adminflyingintheclouds" : 
+			{
+				"fraction" : true,
+				"index" : 2,
+				"max" : 1,
+				"min" : 0,
+				"order" : 102,
+				"precision" : 3,
+				"step" : 0.010000000000000002,
+				"text" : "FINIVOID - Infinite",
+				"type" : "slider",
+				"value" : 0.25
+			},
+			"rainsplatter" : 
+			{
+				"index" : 1,
+				"order" : 101,
+				"text" : "Rain splatter",
+				"type" : "bool",
+				"value" : true
+			},
+			"schemecolor" : 
+			{
+				"order" : 0,
+				"text" : "ui_browse_properties_scheme_color",
+				"type" : "color",
+				"value" : "0.18431 0.09804 0.15294"
+			}
+		},
+		"supportsaudioprocessing" : true
+	},
+	"preview" : "preview.gif",
+	"tags" : [ "Vehicle" ],
+	"title" : "Nissan Fairlady 240z (Audio responsive)",
+	"type" : "scene",
+	"version" : 0,
+	"visibility" : "public"
+}

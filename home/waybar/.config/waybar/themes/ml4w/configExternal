@@ -6,7 +6,7 @@
     "margin-bottom": 8,
     "margin-left": 14,
     "margin-right": 14,    
-    "spacing": 0,
+    "spacing": 12,
     "output": ["lenovoMonitor"],
 
     "include": [
@@ -15,29 +15,29 @@
     ],
     
     "modules-left": [
-        "pulseaudio",
+        "clock",
+        "battery",
         "backlight",
-        "battery"
+        "pulseaudio",
     ],
 
     "modules-center": [ 
-        "custom/empty"
+        "hyprland/workspaces",
     ],
 
     "modules-right": [
-        "cpu",
         "tray",
-        "clock"
     ]
 },
 {
     "layer": "top",
-    "position": "top",
-    "margin-top": 8,
-    "margin-bottom": 0,
+    "position": "bottom",
+    "margin-top": 0,
+    "margin-bottom": 8,
     "margin-left": 14,
     "margin-right": 14,    
-    "spacing": 0,
+    "spacing": 12,
+    "output": ["eDP-1", "eDP-2", "huaweiTab", "redmiPhone", "HDMI-A-1", "DP-1"],
 
     "include": [
         "~/.config/ml4w/settings/waybar-quicklinks.json",
@@ -45,16 +45,15 @@
     ],
     
     "modules-left": [
-        "hyprland/workspaces",
-        "wlr/taskbar",
-    ],
-
-    "modules-center": [ 
         "custom/empty"
     ],
 
+    "modules-center": [ 
+        "hyprland/workspaces",
+    ],
+
     "modules-right": [
-        "hyprland/window"
+        "custom/empty"
     ]
 },
 ]
