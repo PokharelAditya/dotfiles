@@ -58,7 +58,8 @@
             "components.wallpaperSelector.visibleCount": 8,
             "filterBar.positionEnabled": true,
             "filterBar.positionX": 14.33749771118164,
-            "filterBar.positionY": 13.370587348937988
+            "filterBar.positionY": 13.370587348937988,
+            "selector.livePreview": false
           }
         },
         {
@@ -106,6 +107,7 @@
     }
   },
   "display": {
+    "fillMode": "fill",
     "outputLocks": {
       "eDP-2": false
     }
@@ -115,7 +117,7 @@
   },
   "features": {
     "matugen": true,
-    "steam": false,
+    "steam": true,
     "wallhaven": false
   },
   "filterBar": {
@@ -124,7 +126,7 @@
       "color": -1,
       "favouritesOnly": false,
       "folder": "*",
-      "kind": "video",
+      "kind": "we",
       "orient": "",
       "resolution": "",
       "sort": "recent"
@@ -165,16 +167,28 @@
       "template": "~/.config/skwd-wall-v2/matugen/custom/kitty.conf"
     }
   ],
+  "library": {
+    "excludedFolders": [
+      "~/wallpapers/Steam"
+    ],
+    "folders": [
+      "~/wallpapers"
+    ]
+  },
   "matugen": {
     "colorIndex": 0,
     "schemeType": "scheme-tonal-spot"
   },
   "monitor": "eDP-1",
   "paper": {
+    "engine": "skwd-paper",
     "performanceMode": false,
     "videoMultiProcess": true
   },
   "paths": {
+    "steam": "",
+    "steamWeAssets": "~/wallpapers/Steam/assets",
+    "steamWorkshop": "~/wallpapers/Steam/projects",
     "wallpaper": "~/wallpapers"
   },
   "performance": {
@@ -413,19 +427,76 @@
   },
   "postProcessOnRestore": false,
   "postProcessing": [],
+  "selector": {
+    "livePreview": false
+  },
   "semantic": {},
+  "sources": {
+    "steam": {
+      "showApplyButton": false
+    }
+  },
+  "steam": {
+    "backend": "steamcmd",
+    "defaults": {
+      "nsfw": false,
+      "type": ""
+    }
+  },
   "theme": {
     "authority": "skwd",
     "engine": "matugen",
     "mode": "dark",
+    "noctaliaPureBlack": false,
+    "noctaliaScheme": "",
     "policy": "wallpaper",
+    "pywalSaturate": "",
     "scheme": "tonal-spot",
+    "staticTheme": "nord",
+    "studioArea": [],
+    "studioAreaImage": "",
+    "studioColour": 1,
+    "studioContrast": 0,
+    "studioMethod": "tonal",
+    "studioMode": "",
+    "studioShades": [],
+    "studioWarmth": 0,
     "style": "natural",
     "wallpaperProfiles": [
       {
         "key": "video:Videos/GTR-Silver.mp4"
+      },
+      {
+        "key": "we:10",
+        "settings": {
+          "matugen.colorIndex": 0,
+          "matugen.schemeType": "scheme-tonal-spot",
+          "theme.authority": "skwd",
+          "theme.engine": "matugen",
+          "theme.mode": "dark",
+          "theme.noctaliaPureBlack": false,
+          "theme.noctaliaScheme": "",
+          "theme.policy": "wallpaper",
+          "theme.pywalSaturate": "",
+          "theme.scheme": "tonal-spot",
+          "theme.staticTheme": "nord",
+          "theme.studioArea": [],
+          "theme.studioAreaImage": "",
+          "theme.studioColour": 1,
+          "theme.studioContrast": 0,
+          "theme.studioMethod": "tonal",
+          "theme.studioMode": "",
+          "theme.studioShades": [],
+          "theme.studioWarmth": 0,
+          "theme.style": "natural",
+          "theme.wallustColorspace": "",
+          "theme.wallustPalette": ""
+        },
+        "settingsPinned": true
       }
-    ]
+    ],
+    "wallustColorspace": "",
+    "wallustPalette": ""
   },
   "transition": {
     "durationMs": 1200,
