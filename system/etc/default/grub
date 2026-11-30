@@ -1,7 +1,7 @@
 # GRUB boot loader configuration
 
 GRUB_DEFAULT="Arch Linux"
-GRUB_TIMEOUT="60"
+GRUB_TIMEOUT="0"
 GRUB_DISTRIBUTOR="Arch"
 GRUB_CMDLINE_LINUX_DEFAULT="resume=UUID=12818b30-d168-44d4-a546-b90de3375ad2 quiet splash loglevel=3 systemd.show_status=false rd.udev.log_level=3 vt.global_cursor_default=0 nvidia.NVreg_PreserveVideoMemoryAllocations=1 nvidia.NVreg_TemporaryFilePath=/var/tmp nvidia.NVreg_EnableS0ixPowerManagement=1"
 GRUB_CMDLINE_LINUX=""
@@ -14,7 +14,7 @@ GRUB_PRELOAD_MODULES="part_gpt part_msdos"
 
 # Set to 'countdown' or 'hidden' to change timeout behavior,
 # press ESC key to display menu.
-GRUB_TIMEOUT_STYLE="menu"
+GRUB_TIMEOUT_STYLE="hidden"
 
 # Uncomment to use basic console
 GRUB_TERMINAL_INPUT="console"

@@ -1,9 +1,9 @@
 [
 {
     "layer": "top",
-    "position": "bottom",
-    "margin-top": 0,
-    "margin-bottom": 8,
+    "position": "top",
+    "margin-top": 8,
+    "margin-bottom": 0,
     "margin-left": 14,
     "margin-right": 14,    
     "spacing": 12,
@@ -31,9 +31,9 @@
 },
 {
     "layer": "top",
-    "position": "bottom",
-    "margin-top": 0,
-    "margin-bottom": 8,
+    "position": "top",
+    "margin-top": 8,
+    "margin-bottom": 0,
     "margin-left": 14,
     "margin-right": 14,    
     "spacing": 12,

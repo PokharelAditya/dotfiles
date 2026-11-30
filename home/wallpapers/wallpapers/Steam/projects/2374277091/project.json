@@ -1,0 +1,53 @@
+{
+	"approved" : true,
+	"contentrating" : "Everyone",
+	"description" : "Music: Lo-fi Type Beat - I've loved you since I met you\r\n\r\nYouTube Music: https://www.youtube.com/watch?v=jwfBYXqacKk&ab_channel=Lee\r\n\r\nRain Sound Effect Link: https://www.youtube.com/watch?v=J6G0EuPAoKQ&t&ab_channel=FreeSoundLibrary\r\n_______________________________________________________________\r\n\r\nUsed assets:\r\n\r\nFidelity FX: https://steamcommunity.com/sharedfiles/filedetails/?id=2277917763\r\n\r\nRain Sliding Over Window: https://steamcommunity.com/sharedfiles/filedetails/?id=2098184293\r\n\r\nRain Splash Particle (2): https://steamcommunity.com/sharedfiles/filedetails/?id=2128373241\r\n\r\nNote: Uses a Minimum of GPU Power, Not Recommended For Low Spec Computers.",
+	"file" : "scene.json",
+	"general" : 
+	{
+		"properties" : 
+		{
+			"music" : 
+			{
+				"fraction" : true,
+				"index" : 1,
+				"max" : 1,
+				"min" : 0,
+				"order" : 101,
+				"precision" : 2,
+				"step" : 0.10000000000000001,
+				"text" : "Music",
+				"type" : "slider",
+				"value" : 0.5
+			},
+			"rainsoundeffect" : 
+			{
+				"fraction" : true,
+				"index" : 0,
+				"max" : 1,
+				"min" : 0,
+				"order" : 100,
+				"precision" : 2,
+				"step" : 0.10000000000000001,
+				"text" : "Rain (Sound Effect)",
+				"type" : "slider",
+				"value" : 0.5
+			},
+			"schemecolor" : 
+			{
+				"order" : 0,
+				"text" : "ui_browse_properties_scheme_color",
+				"type" : "color",
+				"value" : "0.32941176470588235 0.06274509803921569 0.32941176470588235"
+			}
+		}
+	},
+	"preview" : "preview.jpg",
+	"tags" : [ "Vehicle" ],
+	"title" : "Nissan Skyline R34 GT-R V-Spec: Need For Speed 2015",
+	"type" : "Scene",
+	"version" : 3,
+	"visibility" : "public",
+	"workshopid" : "2374277091",
+	"workshopurl" : "steam://url/CommunityFilePage/2374277091"
+}

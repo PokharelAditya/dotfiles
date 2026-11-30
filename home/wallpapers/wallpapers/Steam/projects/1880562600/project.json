@@ -1,0 +1,22 @@
+{
+	"contentrating" : "Everyone",
+	"file" : "askyline.mp4",
+	"general" : 
+	{
+		"properties" : 
+		{
+			"schemecolor" : 
+			{
+				"order" : 0,
+				"text" : "ui_browse_properties_scheme_color",
+				"type" : "color",
+				"value" : "0.5294117647058824 0.5725490196078431 0.47058823529411764"
+			}
+		}
+	},
+	"preview" : "preview.gif",
+	"tags" : [ "Vehicle" ],
+	"title" : "Nissan Skyline r34",
+	"type" : "video",
+	"visibility" : "public"
+}

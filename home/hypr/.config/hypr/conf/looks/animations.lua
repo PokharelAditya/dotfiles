@@ -32,5 +32,5 @@ hl.animation({ leaf = "fadeLayersIn",        enabled = true,  speed = 1.79, bezi
 hl.animation({ leaf = "fadeLayersOut",       enabled = true,  speed = 1.39, bezier = "almostLinear" })
 hl.animation({ leaf = "workspaces",          enabled = true,  speed = 1.94, bezier = "almostLinear", style = "slidevert" })
 hl.animation({ leaf = "zoomFactor",          enabled = true,  speed = 7,    bezier = "quick" })
-hl.animation({ leaf = "specialWorkspaceIn",  enabled = true,  speed = 2,    bezier = "almostLinear", style = "slide top" })
-hl.animation({ leaf = "specialWorkspaceOut", enabled = true,  speed = 2,    bezier = "almostLinear", style = "slide bottom" })
+hl.animation({ leaf = "specialWorkspaceIn",  enabled = true,  speed = 2,    bezier = "almostLinear", style = "slide bottom" })
+hl.animation({ leaf = "specialWorkspaceOut", enabled = true,  speed = 2,    bezier = "almostLinear", style = "slide top" })

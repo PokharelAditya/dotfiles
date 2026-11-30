@@ -18,7 +18,7 @@
       "handMoveRibbon": true,
       "handMoveShuffle": true,
       "handMoveSpiral": true,
-      "lastAppliedKey": "video:Videos/GTR-Silver.mp4",
+      "lastAppliedKey": "we:1880562600",
       "roundCorners": false,
       "savedLayouts": [
         {
@@ -59,6 +59,8 @@
             "filterBar.positionEnabled": true,
             "filterBar.positionX": 14.33749771118164,
             "filterBar.positionY": 13.370587348937988,
+            "general.closeOnSelection": true,
+            "launch.animation": "fade",
             "selector.livePreview": false
           }
         },
@@ -108,8 +110,12 @@
   },
   "display": {
     "fillMode": "fill",
+    "fillModes": {
+      "huaweiTab": ""
+    },
     "outputLocks": {
-      "eDP-2": false
+      "eDP-2": false,
+      "huaweiTab": false
     }
   },
   "effects": {
@@ -135,6 +141,7 @@
   },
   "general": {
     "applyOnPickerMonitor": false,
+    "closeOnSelection": true,
     "language": "en-US",
     "locale": "",
     "maxFps": 60,
@@ -167,6 +174,9 @@
       "template": "~/.config/skwd-wall-v2/matugen/custom/kitty.conf"
     }
   ],
+  "launch": {
+    "animation": "fade"
+  },
   "library": {
     "excludedFolders": [
       "~/wallpapers/Steam"
@@ -175,11 +185,19 @@
       "~/wallpapers"
     ]
   },
+  "lockScreens": {
+    "dms": false,
+    "hyprlock": false,
+    "mode": "follow",
+    "noctalia": false,
+    "sddmImage": "",
+    "swaylock": false
+  },
   "matugen": {
     "colorIndex": 0,
     "schemeType": "scheme-tonal-spot"
   },
-  "monitor": "eDP-1",
+  "monitor": "",
   "paper": {
     "engine": "skwd-paper",
     "performanceMode": false,
