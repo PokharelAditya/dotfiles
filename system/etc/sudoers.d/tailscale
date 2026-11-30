@@ -1,0 +1,1 @@
+adityaarch ALL=(root) NOPASSWD: /usr/bin/systemctl start tailscaled
