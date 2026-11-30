@@ -57,6 +57,5 @@ PUBLIC_SYSTEM_FILES=(
     "/usr/share/sddm/themes/silent"
     "/usr/share/sddm/faces"
     "/etc/sddm.conf.d"
-    "/etc/sudoers.d"
     "/etc/pacman.conf"
 )
