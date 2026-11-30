@@ -161,6 +161,14 @@
     {
       "enabled": true,
       "livePreview": false,
+      "name": "sddm",
+      "output": "/usr/share/sddm/themes/silent/configs/skwd.conf",
+      "reload": "~/.config/hypr/scripts/keyboard/skwd-matugen-backlit.sh",
+      "template": "~/.config/skwd-wall-v2/matugen/custom/sddm.conf"
+    },
+    {
+      "enabled": true,
+      "livePreview": false,
       "name": "hyprland",
       "output": "~/.config/hypr/conf/looks/skwd-matugen.lua",
       "template": "~/.config/skwd-wall-v2/matugen/custom/hyprland.lua"
