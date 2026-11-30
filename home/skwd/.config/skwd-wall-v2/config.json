@@ -163,7 +163,7 @@
       "livePreview": false,
       "name": "sddm",
       "output": "/usr/share/sddm/themes/silent/configs/skwd.conf",
-      "reload": "~/.config/hypr/scripts/keyboard/skwd-matugen-backlit.sh",
+      "reload": "~/.config/hypr/scripts/sddm/wallpaper.sh",
       "template": "~/.config/skwd-wall-v2/matugen/custom/sddm.conf"
     },
     {

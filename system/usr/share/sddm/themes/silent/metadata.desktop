@@ -14,7 +14,7 @@ TranslationsDirectory=translations
 QtVersion=6
 
 
-ConfigFile=configs/skwd.conf
+ConfigFile=configs/skwd-wallpaper.conf
 # ConfigFile=configs/default.conf
 # ConfigFile=configs/default-left.conf
 # ConfigFile=configs/default-right.conf
