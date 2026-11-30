@@ -1,1 +1,0 @@
-adityaarch ALL=(root) NOPASSWD: /usr/bin/systemctl start sshd, /usr/bin/systemctl stop sshd
