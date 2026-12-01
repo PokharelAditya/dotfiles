@@ -16,7 +16,6 @@ sbctl-dracut-conf 0.0.7-1
 sddm-silent-theme 1.5.1-1
 skwd-lens-bin 1.0.0_beta.27-1
 skwd-wall-v2-bin 1.0.0_beta.27-1
-snapd 2.78-1
 xorgxrdp 0.10.5-1
 xrdp 0.10.6.1-2
 yay 13.1.0-1

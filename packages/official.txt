@@ -80,6 +80,7 @@ noto-fonts 1:2026.11.01-1
 noto-fonts-emoji 1:20260924-1
 npm 12.2.3-1
 ntfs-3g 2026.9.28-1
+ntfsprogs 2026.9.28-1
 nvidia-open 620.73.04-2
 nvidia-settings 620.73.04-1
 nvidia-utils 620.73.04-1

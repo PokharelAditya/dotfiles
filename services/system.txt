@@ -9,6 +9,5 @@ NetworkManager-wait-online.service
 NetworkManager.service
 sddm.service
 seatd.service
-snapd.apparmor.service
 systemd-timesyncd.service
 tailscaled.service
