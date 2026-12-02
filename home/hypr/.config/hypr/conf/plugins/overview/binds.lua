@@ -1,4 +1,5 @@
 hl.bind(MOD .. "tab", hl.plugin.scrolloverview.overview("open"))
+hl.bind(MOD .. ALT .."tab", hl.plugin.scrolloverview.overview("open all"))
 hl.gesture({
 	fingers = 4,
 	direction = "up",
@@ -9,6 +10,7 @@ hl.gesture({
 
 hl.define_submap("scrolloverview", function()
 	hl.bind(MOD .. "tab", hl.plugin.scrolloverview.overview("close"))
+	hl.bind(MOD .. ALT .. "tab", hl.plugin.scrolloverview.overview("close all"))
 	hl.gesture({
 		fingers = 4,
 		direction = "down",
@@ -17,13 +19,15 @@ hl.define_submap("scrolloverview", function()
 		end,
 	})
 
-	hl.bind("H", hl.plugin.scrolloverview.navigate("left"))
-	hl.bind("L", hl.plugin.scrolloverview.navigate("right"))
-	hl.bind("K", hl.plugin.scrolloverview.navigate("up"))
-	hl.bind("J", hl.plugin.scrolloverview.navigate("down"))
+	hl.bind("H", hl.plugin.scrolloverview.navigate("left"), { repeating = true } )
+	hl.bind("L", hl.plugin.scrolloverview.navigate("right"), { repeating = true } )
+	hl.bind("K", hl.plugin.scrolloverview.navigate("up"), { repeating = true } )
+	hl.bind("J", hl.plugin.scrolloverview.navigate("down"), { repeating = true } )
+
+	hl.bind("Q", hl.dsp.window.close())
 
 	hl.bind("O", hl.plugin.scrolloverview.overview("close"))
-	hl.bind("Q", hl.dsp.window.close())
+	hl.bind("escape", hl.plugin.scrolloverview.overview("close"))
 
 	hl.bind("mouse:272", function()
 		hl.plugin.scrolloverview.overview("select")

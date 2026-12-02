@@ -5,4 +5,4 @@
 MOD   = "SUPER + "
 ALT   = "ALT + "
 SH    = "SHIFT + "
-CTRL  = "CTRL + "
+CL  = "CTRL + "

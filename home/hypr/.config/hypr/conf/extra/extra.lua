@@ -1,7 +1,85 @@
---------------------------
----- WORKSPACE RULES  ----
---------------------------
+-----------------
+----  EXTRA  ----
+-----------------
 
+-- Move all windows to a workspace --
+function MoveAllWindowsToWorkspace(ws, f)
+  local cws = hl.get_active_special_workspace() or hl.get_active_workspace()
+  local windows = hl.get_windows({ workspace = cws })
+
+  for _,w in pairs(windows) do
+    hl.dispatch(
+      hl.dsp.window.move({
+        window = w ,
+        workspace = ws ,
+        follow = f
+      })
+    )
+  end
+end
+
+-- Change the workspace itself --
+function ChangeWorkspace(ws)
+  local cws = hl.get_active_special_workspace() or hl.get_active_workspace()
+
+  hl.dispatch(
+    hl.dsp.workspace.change_id({
+      workspace = cws,
+      id = ws
+    })
+  )
+end
+
+-- Move a window to a monitor --
+function WindowToMonitor(m, f)
+  if hl.get_monitor(m) then
+    hl.dispatch(
+      hl.dsp.window.move({
+        monitor = m,
+        follow = f
+      })
+    )
+  end
+end
+
+-- Move all windows to a monitor --
+function MoveAllWindowsToMonitor(m, f)
+  if hl.get_monitor(m) then
+    local cws = hl.get_active_special_workspace() or hl.get_active_workspace()
+    local windows = hl.get_windows({ workspace = cws })
+
+    for _,w in pairs(windows) do
+      hl.dispatch(
+        hl.dsp.window.move({
+          window = w ,
+          monitor = m ,
+          follow = false
+        })
+      )
+    end
+
+    if f then
+      hl.dispatch(
+        hl.dsp.focus({
+          monitor = m
+        })
+      )
+    end
+  end
+end
+
+-- Workspace to Monitor --
+function WorkspaceToMonitor(m)
+  if hl.get_monitor(m) then
+    hl.dispatch(
+      hl.dsp.workspace.move({
+        monitor = m
+      })
+    )
+  end
+end
+
+-- Special Dedicated Workspaces --
 local specialWorkspaces = {
 	["⌘"] = {
 		app = "kitty btop",
@@ -86,7 +164,3 @@ for name, pro in pairs(specialWorkspaces) do
 		end
 	end)
 end
-
-hl.on("monitor.added", function()
-  hl.exec_cmd("systemctl --user restart skwd-walld.service")
-end)

@@ -5,13 +5,18 @@ hl.config({
     workspace_swipe_distance = 250,
     workspace_swipe_forever = true,
     workspace_swipe_touch = true,
-    workspace_swipe_use_r = true
+    workspace_swipe_use_r = true,
+
+    scrolling = {
+      move_snap_to_grid = false,
+      move_snap_cursor = true
+    },
 	},
 })
 
 hl.gesture({ fingers = 2, direction = "pinch", mods = MOD, action = "cursor_zoom", zoom_level = 1.2, mode = "live" })
 hl.gesture({ fingers = 3, direction = "vertical", action = "workspace" })
-hl.gesture({ fingers = 3, direction = "horizontal", action = "scroll_move" })
+hl.gesture({ fingers = 3, direction = "horizontal", action = "scroll_move", scale = 2 })
 hl.gesture({ fingers = 3, direction = "swipe", mods = MOD, action = "resize" })
 hl.gesture({
 	fingers = 4,
