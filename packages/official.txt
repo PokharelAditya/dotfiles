@@ -179,6 +179,7 @@ xdg-desktop-portal 1.22.1-2
 xdg-desktop-portal-hyprland 1.5.0-2
 xdg-desktop-portal-wlr 0.8.4-1
 xf86-video-amdgpu 25.0.0-1
+xorg-xev 1.2.7-1
 xorg-xhost 1.0.10-1
 xorg-xinit 1.4.4-1
 zip 3.0-14

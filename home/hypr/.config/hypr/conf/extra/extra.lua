@@ -81,7 +81,7 @@ end
 
 -- Special Dedicated Workspaces --
 local specialWorkspaces = {
-	["⌘"] = {
+	["󰍛"] = {
 		app = "kitty btop",
 		monitors = {
 			{ name = "lenovoMonitor", full = 1 },
