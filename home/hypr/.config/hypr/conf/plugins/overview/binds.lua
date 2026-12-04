@@ -19,22 +19,16 @@ hl.define_submap("scrolloverview", function()
 		end,
 	})
 
-	hl.bind("H", hl.plugin.scrolloverview.navigate("left"), { repeating = true } )
-	hl.bind("L", hl.plugin.scrolloverview.navigate("right"), { repeating = true } )
-	hl.bind("K", hl.plugin.scrolloverview.navigate("up"), { repeating = true } )
-	hl.bind("J", hl.plugin.scrolloverview.navigate("down"), { repeating = true } )
-
-	hl.bind("Q", hl.dsp.window.close())
-
-	hl.bind("O", hl.plugin.scrolloverview.overview("close"))
 	hl.bind("escape", hl.plugin.scrolloverview.overview("close"))
+	hl.bind("O", hl.plugin.scrolloverview.overview("close"))
+
+  KEYBINDINGS("")
 
 	hl.bind("mouse:272", function()
 		hl.plugin.scrolloverview.overview("select")
 		hl.plugin.scrolloverview.window("select")
 		hl.plugin.scrolloverview.overview("off")
 	end, { mouse = true })
-	hl.bind(MOD .. "mouse:272", hl.dsp.window.drag(), { mouse = true })
 
 	hl.bind("Shift_L", function()
 		SET_SHIFT_PRESSED("left", true)
