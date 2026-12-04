@@ -7,9 +7,9 @@ require("conf.looks.skwd-matugen")
 ACTIVE_BORDER = {
 	colors = {
     ACTIVE .. "FF",
-    ACTIVE .. "40",
+    ACTIVE .. "80",
     ACTIVE .. "00",
-    ACTIVE .. "40",
+    ACTIVE .. "80",
     ACTIVE .. "FF",
   },
 	angle = 90,
@@ -18,9 +18,9 @@ ACTIVE_BORDER = {
 INACTIVE_BORDER = {
 	colors = {
     INACTIVE .. "FF",
-    INACTIVE .. "40",
+    INACTIVE .. "80",
     INACTIVE .. "00",
-    INACTIVE .. "40",
+    INACTIVE .. "80",
     INACTIVE .. "FF",
   },
 	angle = 90,
