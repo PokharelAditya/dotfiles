@@ -14,3 +14,5 @@ hl.config({
     direction = "right"
 	},
 })
+
+require("conf.layouts.scroll-tape")
