@@ -6,6 +6,35 @@ hl.config({
   binds = { window_direction_monitor_fallback = false },
 })
 
+local block_scroll_focus = hl.window_rule({
+  name = "keyboard-scroll-no-focus",
+  enabled = false,
+  match = { float = false },
+  no_focus = true,
+})
+
+local function move_scroll_tape(offset)
+  local workspace = hl.get_active_special_workspace() or hl.get_active_workspace()
+  if not workspace or workspace.tiled_layout ~= "scrolling" then
+    return
+  end
+
+  local move = hl.dsp.layout("move " .. offset)
+  local fit_method = hl.get_config("scrolling.focus_fit_method")
+
+  -- Pixel moves refocus and fit the center column. Suppress that refocus,
+  -- and allow the tape to move past its start for this dispatch.
+  hl.config({ scrolling = { focus_fit_method = 0 } })
+  block_scroll_focus:set_enabled(true)
+  local ok, err = pcall(hl.dispatch, move)
+  block_scroll_focus:set_enabled(false)
+  hl.config({ scrolling = { focus_fit_method = fit_method } })
+
+  if not ok then
+    error(err, 0)
+  end
+end
+
 function KEYBINDINGS(m)
 
   -- HYPRLAND --
@@ -48,7 +77,8 @@ function KEYBINDINGS(m)
   hl.bind(m .. "mouse_down", hl.dsp.focus({ workspace = "r+1" }))
 
   -- SCROLLING LAYOUT --
-  hl.bind(m .. "space", hl.dsp.layout("fit visible"))
+  hl.bind(m .. "space", hl.dsp.layout("fit_into_view"))
+  hl.bind(m .. SH .. "space", hl.dsp.layout("fit visible"))
   hl.bind(m .. "R", hl.dsp.layout("colresize 0.5"))
   hl.bind(m .. "F", hl.dsp.layout("fit active"))
   hl.bind(m .. "C", hl.dsp.layout("center"))
@@ -67,8 +97,8 @@ function KEYBINDINGS(m)
   hl.bind(m .. CL .. "L", hl.dsp.layout("colresize +0.05"), { repeating = true })
   hl.bind(m .. CL .. "K", hl.dsp.window.resize({ x = 0, y = 25, relative = true }), { repeating = true })
   hl.bind(m .. CL .. "J", hl.dsp.window.resize({ x = 0, y = -25, relative = true }), { repeating = true })
-  hl.bind(m .. ALT .. "H", hl.dsp.layout("move +100"), { repeating = true })
-  hl.bind(m .. ALT .. "L", hl.dsp.layout("move -100"), { repeating = true })
+  hl.bind(m .. ALT .. "H", function() move_scroll_tape(100) end, { repeating = true })
+  hl.bind(m .. ALT .. "L", function() move_scroll_tape(-100) end, { repeating = true })
   hl.bind(MOD .. SH .. "mouse_up", hl.dsp.layout("focus l"))
   hl.bind(MOD .. SH .. "mouse_down", hl.dsp.layout("focus r"))
 
