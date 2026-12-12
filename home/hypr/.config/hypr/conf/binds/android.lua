@@ -1,8 +1,10 @@
 -- For controlling androids
-hl.workspace_rule({
-  workspace        = "special:󰄜",
-  on_created_empty = 'scrcpy --otg --shortcut-mod=ralt --window-title="󰄜"',
-})
+hl.on("workspace.created", function(ws)
+  local short = ws.name:match("^special:(.+)$")
+	if short=="󰄜" and ws.is_empty then
+		hl.exec_cmd('scrcpy --otg --shortcut-mod=ralt --window-title="󰄜"')
+	end
+end)
 
 hl.window_rule({
   name  = "scrcpy-transparent",
