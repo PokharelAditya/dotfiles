@@ -109,6 +109,7 @@ python-pipx 1.18.4-2
 qbittorrent 5.3.1-1
 qt5-wayland 5.15.19+kde+r55-1
 qt6-wayland 6.12.1-1
+quickshell 0.3.2-1
 radeontop 1.4-3
 ripgrep 16.0.0-1
 rmpc 0.12.0-1
