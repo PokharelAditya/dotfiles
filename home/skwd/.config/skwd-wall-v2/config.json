@@ -180,6 +180,14 @@
       "output": "~/.config/kitty/themes/skwd-matugen.conf",
       "reload": "python3 ~/.config/skwd-wall-v2/matugen/custom/tint-colors.py ~/.config/kitty/themes/skwd-matugen.conf",
       "template": "~/.config/skwd-wall-v2/matugen/custom/kitty.conf"
+    },
+    {
+      "enabled": true,
+      "livePreview": false,
+      "name": "fastfetch",
+      "output": "~/.config/fastfetch/skwd-matugen-laptop.sh",
+      "reload": "~/.config/fastfetch/skwd-matugen-laptop.sh",
+      "template": "~/.config/skwd-wall-v2/matugen/custom/fastfetch.sh"
     }
   ],
   "launch": {

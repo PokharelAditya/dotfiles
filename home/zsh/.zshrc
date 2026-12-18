@@ -1,3 +1,9 @@
+# Render Fastfetch before Powerlevel10k initializes its instant prompt.
+alias ff='clear; fastfetch --config ff'
+if [[ -o interactive && -t 1 ]] && (( $+commands[fastfetch] )); then
+  ff
+fi
+
 # Enable Powerlevel10k instant prompt. Should stay close to the top of ~/.zshrc.
 # Initialization code that may require console input (password prompts, [y/n]
 # confirmations, etc.) must go above this block; everything else may go below.
@@ -56,19 +62,14 @@ setopt hist_find_no_dups
 # Shell integrations for fzf
 eval "$(fzf --zsh)"
 
-# Theme for fzf
-fg=#CBE0F0
-bg_highlight=#143652
-purple=#B388FF
-blue=#06BCE4
-cyan=#66b2dd
-theme="--color=fg:${fg},hl:${purple},fg+:${fg},bg+:${bg_highlight},hl+:${purple},border:${cyan},info:${blue},prompt:${blue},pointer:${blue},marker:${purple},spinner:${cyan},header:${blue},scrollbar:${blue}"
+# FZF Theme - use terminal colors
+theme="--color=fg:7,bg:-1,hl:2,fg+:4,bg+:-1,hl+:4,info:4,prompt:4,pointer:4,marker:2,spinner:6,header:4"
 
 # Height for fzf
 height="--height=28"
 
 # Border for fzf
-border="--border=rounded"
+border="--no-border"
 
 # Separator for fzf
 separator="--no-separator"
@@ -145,7 +146,6 @@ zstyle ':fzf-tab:complete:*:*' fzf-preview "${tab_preview}"
 alias ls='eza --icons --color=always'
 alias tree='eza --tree --icons --color=always'
 alias vim='nvim'
-alias ff='clear; fastfetch'
 alias leetcode='nvim leetcode.nvim'
 alias cpl='fc -ln -1 | sed "s/^[[:space:]]*//" | wl-copy'
 
