@@ -185,8 +185,8 @@
       "enabled": true,
       "livePreview": false,
       "name": "fastfetch",
-      "output": "~/.config/fastfetch/skwd-matugen-laptop.sh",
-      "reload": "~/.config/fastfetch/skwd-matugen-laptop.sh",
+      "output": "~/.config/fastfetch/art/skwd-matugen-laptop.sh",
+      "reload": "~/.config/fastfetch/art/skwd-matugen-laptop.sh",
       "template": "~/.config/skwd-wall-v2/matugen/custom/fastfetch.sh"
     }
   ],

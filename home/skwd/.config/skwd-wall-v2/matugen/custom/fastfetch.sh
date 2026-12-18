@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
 
-magick ~/.config/fastfetch/laptop.png -fill "{{ colors.primary.default.hex }}" -colorize 100 ~/.config/fastfetch/skwd-matugen-laptop.png
+~/.config/fastfetch/art/animate-laptop.sh BASE_COLOR='{{ colors.primary.default.hex | set_saturation: 20 }}' LINE_COLOR='{{ colors.primary.default.hex | set_lightness: 50 | set_saturation: 100 }}' FRAMES=30 DELAY=5 WIDTH=40 CELL_PX=10

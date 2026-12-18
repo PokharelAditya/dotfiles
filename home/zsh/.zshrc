@@ -1,5 +1,23 @@
 # Render Fastfetch before Powerlevel10k initializes its instant prompt.
-alias ff="clear; fastfetch --config ff"
+unalias ff 2>/dev/null
+function ff {
+  local lines=0 cols=0
+  local min_cols=92 min_lines=29
+
+  if [[ -t 1 ]]; then
+    read -r lines cols <<< "$(stty size <&1 2>/dev/null)"
+  fi
+  (( cols == 0 )) && cols=${COLUMNS:-0}
+  (( lines == 0 )) && lines=${LINES:-0}
+
+  clear
+  if (( cols >= min_cols && lines >= min_lines )); then
+    fastfetch --config ff "$@"
+  else
+    fastfetch --config ff --logo-type none "$@"
+  fi
+}
+
 if [[ -o interactive && -t 1 ]] && (( $+commands[fastfetch] )); then
   ff
 fi
