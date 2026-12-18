@@ -20,20 +20,19 @@
             "paddingLeft": 4
         },
         "color": {
-            "keys": "bright_cyan",
-            "title": "bright_cyan",
-            "output": "bright_white",
-            "separator": "bright_cyan"
+            "keys": "dim_cyan",
+            "title": "dim_cyan",
+            "output": "dim_white",
+            "separator": "dim_cyan"
         },
-        "brightColor":false 
+        "brightColor":true 
     },
     "modules": [
         "break",
         "break",
-        "break",
         {
             "type": "custom",
-            "format": "{#bright_white}┌───────────   {#bright_cyan}Hardware{#bright_white}   ───────────┐{#}"
+            "format": "{#dim_white}┌───────────   {#dim_cyan}Hardware{#dim_white}   ───────────┐{#}"
         },
         "break",
         {
@@ -63,7 +62,7 @@
         "break",
         {
             "type": "custom",
-            "format": "{#bright_white}├───────────   {#bright_cyan}Software{#bright_white}   ───────────┤{#}"
+            "format": "{#dim_white}├───────────   {#dim_cyan}Software{#dim_white}   ───────────┤{#}"
         },
         "break",
         {
@@ -89,7 +88,7 @@
         "break",
         {
             "type": "custom",
-            "format": "{#bright_white}├─────────   {#bright_cyan}Age / Uptime{#bright_white}   ─────────┤{#}"
+            "format": "{#dim_white}├─────────   {#dim_cyan}Age / Uptime{#dim_white}   ─────────┤{#}"
         },
         "break",
         {
@@ -108,7 +107,7 @@
         "break",
         {
             "type": "custom",
-            "format": "{#bright_white}└────────────────────────────────────┘{#}"
+            "format": "{#dim_white}└────────────────────────────────────┘{#}"
         }
     ]
 }
