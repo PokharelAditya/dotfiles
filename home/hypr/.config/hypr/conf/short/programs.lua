@@ -3,7 +3,8 @@
 ---------------------
 
 TERM        = "kitty"
-FILE        = "thunar"
+FILE        = "kitty yazi"
+ALT_FILE    = "thunar"
 MENU        = "rofi -show drun"
 BROWSER     = "brave --profile-directory=\"Default\""
 BAR         = "killall waybar || waybar -s ~/.config/waybar/themes/ml4w/black/style.css -c ~/.config/waybar/themes/ml4w/configLaptop"

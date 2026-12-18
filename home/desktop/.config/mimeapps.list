@@ -7,9 +7,10 @@ application/zip=firefox.desktop;
 x-scheme-handler/http=firefox.desktop;
 x-scheme-handler/https=firefox.desktop;
 text/html=firefox.desktop;
-image/png=gimp.desktop;feh.desktop;
+image/png=brave-browser.desktop;gimp.desktop;feh.desktop;
 text/plain=nvim.desktop;
 x-scheme-handler/chrome=firefox.desktop;
+audio/x-opus+ogg=userapp-rmpc-3KZB03.desktop;rmpc.desktop;userapp-rmpc-C0IM03.desktop;mpv.desktop;
 
 [Default Applications]
 image/jpeg=feh-5.desktop;
@@ -32,3 +33,4 @@ x-scheme-handler/about=brave-browser.desktop
 x-scheme-handler/unknown=brave-browser.desktop
 image/png=feh.desktop
 x-scheme-handler/kiro=kiro-account-manager-handler.desktop
+audio/x-opus+ogg=mpv.desktop
