@@ -157,7 +157,7 @@
         {
             "type": "battery",
             "key": "{$2}{#92}󰁹 {#32}Battery",
-            "format": "{capacity-bar}  {#97}{capacity} {#32}{?status}[{status}]{?}{#}"
+            "format": "lua:local a=...; local s=a.status and a.status[1]; for _,v in ipairs(a.status or {}) do if v=='Charging' or v=='Discharging' then s=v; break end end; return a.capacityBar..'  \\x1b[97m'..a.capacity..(s and (' \\x1b[32m['..s..']') or '')..'\\x1b[m'"
         },
         {
             "type": "disk",
