@@ -1,8 +1,8 @@
 {
     "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
     "logo": {
-        "type": "kitty-direct",
-        "source": "$HOME/.config/fastfetch/skwd-matugen-laptop.png",
+        "type": "kitty",
+        "source": "$HOME/.config/fastfetch/laptop.gif",
         "width": 40,
         "height": 25,
         "padding": {
@@ -13,101 +13,176 @@
         }
     },
     "display": {
-        "separator": "  ",
-        "key": {
-            "type": "icon",
-            "width": 8,
-            "paddingLeft": 4
-        },
+        "separator": " › ",
+        "brightColor": false,
+        "constants": [
+            "────────────────────────────────────────────────",
+            "│    \u001b[44C│\u001b[45D",
+            "│  \u001b[46C│\u001b[47D"
+        ],
         "color": {
-            "keys": "dim_cyan",
-            "title": "dim_cyan",
-            "output": "dim_white",
-            "separator": "dim_cyan"
+            "keys": "90",
+            "title": "92",
+            "output": "97",
+            "separator": "90"
         },
-        "brightColor":true 
+        "size": {
+            "ndigits": 1
+        },
+        "bar": {
+            "width": 8,
+            "char": {
+                "elapsed": "━",
+                "total": "─"
+            },
+            "border": {
+                "left": "",
+                "right": ""
+            },
+            "color": {
+                "elapsed": "auto",
+                "total": "90"
+            }
+        },
+        "percent": {
+            "type": 3,
+            "ndigits": 0,
+            "color": {
+                "green": "92",
+                "yellow": "93",
+                "red": "91"
+            }
+        }
     },
     "modules": [
-        "break",
-        "break",
         {
             "type": "custom",
-            "format": "{#dim_white}┌───────────   {#dim_cyan}Hardware{#dim_white}   ───────────┐{#}"
+            "format": "{#90}╭{$1}╮{#}"
         },
-        "break",
+        {
+            "type": "title",
+            "format": "{#90}{$3}               {#1;96}󰣇  {#1;92}{user-name}{#}"
+        },
+        {
+            "type": "custom",
+            "format": "{#90}├{$1}┤{#}"
+        },
+        {
+            "type": "custom",
+            "format": "{#90}{$3}{#1;92}  Hardware{#}"
+        },
         {
             "type": "host",
-            "key": "Host",
-            "format": "{?family}{family:-34}{?}{/family}{name:-34}{/}"
+            "key": "{$2}{#92}󰌢 {#32}Host   ",
+            "format": "{?family}{family:-30}{?}{/family}{name:-30}{/}"
         },
         {
             "type": "cpu",
-            "key": "CPU",
-            "format": "{name:-34}"
+            "key": "{$2}{#92} {#32}CPU    ",
+            "format": "{name:-23} {#90}({cores-logical}T){#}"
         },
         {
             "type": "gpu",
-            "key": "iGPU",
-            "keyIcon": "󰍛",
+            "key": "{$2}{#94}󰍛 {#34}iGPU   ",
             "hideType": "discrete",
-            "format": "{name:-34}"
+            "format": "{name:-30}"
         },
         {
             "type": "gpu",
-            "key": "dGPU",
-            "keyIcon": "󰢮",
+            "key": "{$2}{#94}󰢮 {#34}dGPU   ",
             "hideType": "integrated",
-            "format": "{name:-34}"
+            "format": "{name:-30}"
         },
-        "break",
+        {
+            "type": "display",
+            "key": "{$2}{#96}󰍹 {#36}Display",
+            "format": "{width}x{height} {#90}@ {refresh-rate}Hz{#}"
+        },
         {
             "type": "custom",
-            "format": "{#dim_white}├───────────   {#dim_cyan}Software{#dim_white}   ───────────┤{#}"
+            "format": "{#90}│                                                │{#}"
         },
-        "break",
+        {
+            "type": "custom",
+            "format": "{#90}{$3}{#1;96}󰒓  Software{#}"
+        },
         {
             "type": "os",
-            "key": "OS",
-            "format": "{pretty-name}"
+            "key": "{$2}{#96} {#36}OS     ",
+            "format": "{pretty-name} {#90}{arch}{#}"
         },
         {
             "type": "wm",
-            "key": "WM",
-            "format": "{pretty-name}"
+            "key": "{$2}{#96} {#36}WM     ",
+            "format": "{pretty-name:-30}"
         },
         {
             "type": "terminal",
-            "key": "Term",
-            "format": "{pretty-name}"
+            "key": "{$2}{#94} {#34}Term   ",
+            "format": "{pretty-name:-30}"
         },
         {
             "type": "shell",
-            "key": "Shell",
-            "format": "{pretty-name}"
+            "key": "{$2}{#94} {#34}Shell  ",
+            "format": "{pretty-name:-30}"
         },
-        "break",
+        {
+            "type": "packages",
+            "key": "{$2}{#92}󰏖 {#32}Pkgs   ",
+            "format": "{?pacman}{pacman} {#90}pacman{#}{?}{?flatpak-all}{#90}, {#97}{flatpak-all} {#90}flatpak{#}{?}"
+        },
         {
             "type": "custom",
-            "format": "{#dim_white}├─────────   {#dim_cyan}Age / Uptime{#dim_white}   ─────────┤{#}"
+            "format": "{#90}│                                                │{#}"
         },
-        "break",
+        {
+            "type": "custom",
+            "format": "{#90}{$3}{#1;93}󰄪  System{#}"
+        },
+        {
+            "type": "memory",
+            "key": "{$2}{#93} {#33}Memory ",
+            "format": "{percentage-bar}  {#97}{used} {#90}/ {#37}{total}{#}"
+        },
+        {
+            "type": "swap",
+            "key": "{$2}{#93}󰓡 {#33}Swap   ",
+            "format": "{percentage-bar}  {#97}{used} {#90}/ {#37}{total}{#}"
+        },
         {
             "type": "disk",
-            "key": "Age",
-            "keyIcon": "󰃰",
+            "key": "{$2}{#95}󰋊 {#35}Disk   ",
+            "folders": "/",
+            "format": "{size-percentage-bar}  {#97}{size-used} {#90}/ {#37}{size-total}{#}"
+        },
+        {
+            "type": "battery",
+            "key": "{$2}{#92}󰁹 {#32}Battery",
+            "format": "{capacity-bar}  {#97}{capacity} {#32}{?status}[{status}]{?}{#}"
+        },
+        {
+            "type": "disk",
+            "key": "{$2}{#95}󰃰 {#35}Age    ",
             "folders": "/",
             "useOutput": "stdout",
-            "format": "{days} days"
+            "format": "{days} {#90}days{#}"
         },
         {
             "type": "uptime",
-            "key": "Uptime",
+            "key": "{$2}{#91} {#31}Uptime ",
             "format": "{?days}{days}d {?}{hours}h {minutes}m"
         },
-        "break",
         {
             "type": "custom",
-            "format": "{#dim_white}└────────────────────────────────────┘{#}"
+            "format": "{#90}├{$1}┤{#}"
+        },
+        {
+            "type": "custom",
+            "format": "{#90}│{#}             {#90}●  {#91}●  {#92}●  {#93}●  {#94}●  {#95}●  {#96}●  {#97}●{#}             {#90}│{#}"
+        },
+        {
+            "type": "custom",
+            "format": "{#90}╰{$1}╯{#}"
         }
     ]
 }

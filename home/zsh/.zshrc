@@ -1,5 +1,5 @@
 # Render Fastfetch before Powerlevel10k initializes its instant prompt.
-alias ff='clear; fastfetch --config ff'
+alias ff="clear; printf '\e[?7l'; fastfetch --config ff; printf '\e[?7h'"
 if [[ -o interactive && -t 1 ]] && (( $+commands[fastfetch] )); then
   ff
 fi
