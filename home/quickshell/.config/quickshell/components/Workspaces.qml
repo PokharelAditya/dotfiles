@@ -118,8 +118,7 @@ Rectangle {
                 id: buttons
                 model: ScriptModel { values: root.workspaces }
 
-                // Waybar-inspired pill button: compact & muted when inactive,
-                // smoothly widens & lights up when focused!
+                // Clean two-state workspace pill: active vs inactive (no occupancy dots)
                 Rectangle {
                     id: button
                     required property HyprlandWorkspace modelData
@@ -127,7 +126,6 @@ Rectangle {
 
                     readonly property bool special: modelData.name.startsWith("special:")
                     readonly property bool selected: index === root.selectedIndex
-                    readonly property int windowCount: modelData.toplevels.values.length
                     readonly property string label: special ? (modelData.name.slice(8) || "▧") : modelData.name
 
                     width: selected
@@ -137,11 +135,9 @@ Rectangle {
                     radius: height / 2
                     color: selected
                         ? Theme.workspaceActive
-                        : modelData.urgent
-                            ? Theme.workspaceUrgent
-                            : mouse.containsMouse
-                                ? (special ? Theme.workspaceSpecialHover : Theme.workspaceInactiveHover)
-                                : (special ? Theme.workspaceSpecial : Theme.workspaceInactive)
+                        : mouse.containsMouse
+                            ? Theme.workspaceInactiveHover
+                            : Theme.workspaceInactive
                     scale: mouse.pressed ? Theme.pressedScale : 1
 
                     Behavior on width {
@@ -167,11 +163,9 @@ Rectangle {
                         horizontalAlignment: Text.AlignHCenter
                         color: button.selected
                             ? Theme.workspaceActiveText
-                            : button.modelData.urgent
-                                ? Theme.critical
-                                : mouse.containsMouse
-                                    ? Theme.foreground
-                                    : Theme.workspaceInactiveText
+                            : mouse.containsMouse
+                                ? Theme.foreground
+                                : Theme.workspaceInactiveText
                         font.family: button.special ? Theme.iconFont : Theme.fontFamily
                         font.pixelSize: button.special ? Settings.iconSize - 1 : Settings.fontSize
                         font.weight: button.selected ? Font.Bold : Font.DemiBold
@@ -179,17 +173,6 @@ Rectangle {
                         Behavior on color {
                             ColorAnimation { duration: Settings.fastAnimationDuration }
                         }
-                    }
-
-                    Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 2
-                        width: Math.min(10, 2 + button.windowCount * 2)
-                        height: 2
-                        radius: 1
-                        visible: !button.selected && button.windowCount > 0
-                        color: button.modelData.urgent ? Theme.critical : Theme.occupancy
                     }
 
                     MouseArea {
@@ -211,7 +194,7 @@ Rectangle {
 
                     Hint {
                         target: button
-                        text: (button.special ? "Special · " : "Workspace ") + button.label + "\n" + button.windowCount + (button.windowCount === 1 ? " window" : " windows") + " · " + root.outputName
+                        text: (button.special ? "Special · " : "Workspace ") + button.label + " · " + root.outputName
                         shown: mouse.containsMouse && !mouse.pressed
                     }
                 }

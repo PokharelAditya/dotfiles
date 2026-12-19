@@ -244,9 +244,9 @@ Singleton {
     }
 
     Timer {
-        interval: 300
+        interval: 1000
         repeat: true
-        running: root.backlightDevice !== ""
+        running: root.backlightDevice !== "" && !ShellState.locked
         onTriggered: brightnessFile.reload()
     }
 

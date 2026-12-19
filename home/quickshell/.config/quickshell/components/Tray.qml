@@ -35,7 +35,7 @@ Row {
     Repeater {
         id: trayItems
         model: ScriptModel {
-            values: SystemTray.items.values.filter(i => i.status !== Status.Passive)
+            values: SystemTray.items.values.filter(i => i && i.status !== Status.Passive)
         }
 
         BarButton {
@@ -44,10 +44,21 @@ Row {
             implicitWidth: Settings.trayButtonSize
             implicitHeight: Settings.workspaceHeight + 4
             horizontalPadding: 0
-            tooltip: (modelData.tooltipTitle || modelData.title || modelData.id) + (modelData.tooltipDescription ? "\n" + modelData.tooltipDescription.replace(/<[^>]*>/g, "") : "")
+            tooltip: {
+                if (!modelData)
+                    return "";
+                const title = modelData.tooltipTitle || modelData.title || modelData.id || "";
+                const desc = modelData.tooltipDescription ? modelData.tooltipDescription.replace(/<[^>]*>/g, "") : "";
+                return desc ? (title + "\n" + desc) : title;
+            }
             scrollable: true
-            onScrolled: steps => modelData.scroll(steps * 120, false)
+            onScrolled: steps => {
+                if (modelData)
+                    modelData.scroll(steps * 120, false);
+            }
             onClicked: mouseButton => {
+                if (!modelData)
+                    return;
                 if ((mouseButton === Qt.RightButton || modelData.onlyMenu) && modelData.hasMenu)
                     menu.openFor(modelData.menu, button, modelData.title || modelData.id);
                 else if (mouseButton === Qt.MiddleButton)
@@ -60,7 +71,7 @@ Row {
                 id: image
                 anchors.centerIn: parent
                 implicitSize: Settings.trayIconSize
-                source: root.iconSource(button.modelData.icon)
+                source: button.modelData ? root.iconSource(button.modelData.icon) : ""
             }
 
             Text {
@@ -79,7 +90,7 @@ Row {
                 width: 4
                 height: 4
                 radius: 2
-                visible: button.modelData.status === Status.NeedsAttention
+                visible: !!button.modelData && button.modelData.status === Status.NeedsAttention
                 color: Theme.warning
             }
         }

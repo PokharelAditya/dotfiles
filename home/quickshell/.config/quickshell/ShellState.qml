@@ -7,20 +7,121 @@ import Quickshell.Hyprland
 Singleton {
     id: root
 
-    // Active island mode on the main laptop display:
-    // "bar" | "launcher" | "notifications" | "power" | "toast"
+    // Active island mode on the main display:
+    // "bar" | "launcher" | "notifications" | "power" | "toast" | "capture" |
+    // "clipboard" | "calculator" | "media" | "calendar" | "weather" | "timer"
     property string mode: "bar"
-    // Active tab inside App Launcher: "apps" | "terminals" | "windows"
     property string launcherTab: "apps"
+    property string captureTab: "screenshot"
+    property string clipboardTab: "text"
+    property string timerTab: "timer"
+
+    property bool barsVisible: true
+    property bool perfBarsVisible: false
     property bool locked: false
     property bool trayMenuOpen: false
     property int launcherOpenRevision: 0
+    property int clipboardOpenRevision: 0
+    property int mediaPulseRevision: 0
 
-    readonly property bool modalOpen: mode === "launcher" || mode === "notifications" || mode === "power"
+    // Live main bar geometry (for LockScreen morphing + responsive side performance bars!)
+    property real barX: 790
+    property real barY: Settings.topMargin
+    property real barWidth: 380
+    property real barHeight: Settings.barHeight
+    property real barRadius: Settings.barHeight / 2
+    property real mainBarLeft: 760
+    property real mainBarRight: 1160
+    property real mainScreenWidth: 1920
+
+    // Dynamically resolved main bar monitor following user's last-set priority order
+    readonly property string mainMonitorName: {
+        const screens = Quickshell.screens.filter(s => !Settings.excludedOutputs.includes(s.name));
+        if (screens.length === 0)
+            return "";
+        const available = screens.map(s => s.name);
+        const prio = StateStore.monitorPriority;
+        if (Array.isArray(prio)) {
+            for (let i = 0; i < prio.length; i++) {
+                if (available.includes(prio[i]))
+                    return prio[i];
+            }
+        }
+        for (let i = 0; i < Settings.laptopOutputs.length; i++) {
+            if (available.includes(Settings.laptopOutputs[i]))
+                return Settings.laptopOutputs[i];
+        }
+        return available[0];
+    }
+
+    function isMainMonitor(output: string): bool {
+        return output !== "" && output === mainMonitorName;
+    }
+
+    function setMainMonitor(name: string): bool {
+        const available = Quickshell.screens.map(s => s.name);
+        if (!available.includes(name))
+            return false;
+        StateStore.promoteMonitor(name);
+        return true;
+    }
+
+    function cycleMainMonitor(): string {
+        const screens = Quickshell.screens.filter(s => !Settings.excludedOutputs.includes(s.name));
+        if (screens.length <= 1)
+            return mainMonitorName;
+        const idx = screens.findIndex(s => s.name === mainMonitorName);
+        const next = screens[(idx + 1) % screens.length].name;
+        StateStore.promoteMonitor(next);
+        return next;
+    }
+
+    readonly property bool modalOpen: mode !== "bar" && mode !== "toast"
+
+    function toggleBars(): void {
+        if (locked)
+            return;
+        if (barsVisible) {
+            mode = "bar";
+            trayMenuOpen = false;
+            barsVisible = false;
+        } else {
+            barsVisible = true;
+        }
+    }
+
+    function togglePerfBars(): void {
+        if (locked || !barsVisible)
+            return;
+        perfBarsVisible = !perfBarsVisible;
+    }
+
+    function setPerfBars(enabled: bool): void {
+        if (locked)
+            return;
+        if (enabled && !barsVisible)
+            return;
+        perfBarsVisible = enabled;
+    }
+
+    function _toggleOrOpen(target: string): void {
+        if (locked)
+            return;
+        if (!barsVisible)
+            barsVisible = true;
+        if (mode === target) {
+            mode = "bar";
+            return;
+        }
+        trayMenuOpen = false;
+        mode = target;
+    }
 
     function openLauncher(tab = ""): void {
         if (locked)
             return;
+        if (!barsVisible)
+            barsVisible = true;
         if (tab !== "")
             launcherTab = tab;
         if (mode === "launcher" && tab === "") {
@@ -30,27 +131,78 @@ Singleton {
         Hyprland.refreshToplevels();
         Hyprland.refreshWorkspaces();
         launcherOpenRevision += 1;
+        trayMenuOpen = false;
         mode = "launcher";
     }
 
     function openNotifications(): void {
-        if (locked)
-            return;
-        if (mode === "notifications") {
-            mode = "bar";
-            return;
-        }
-        mode = "notifications";
+        _toggleOrOpen("notifications");
     }
 
     function openPower(): void {
+        _toggleOrOpen("power");
+    }
+
+    function openCapture(tab = ""): void {
         if (locked)
             return;
-        if (mode === "power") {
+        if (!barsVisible)
+            barsVisible = true;
+        if (tab !== "")
+            captureTab = tab;
+        if (mode === "capture" && tab === "") {
             mode = "bar";
             return;
         }
-        mode = "power";
+        trayMenuOpen = false;
+        mode = "capture";
+    }
+
+    function openClipboard(tab = ""): void {
+        if (locked)
+            return;
+        if (!barsVisible)
+            barsVisible = true;
+        if (tab !== "")
+            clipboardTab = tab;
+        if (mode === "clipboard" && tab === "") {
+            mode = "bar";
+            return;
+        }
+        clipboardOpenRevision += 1;
+        trayMenuOpen = false;
+        mode = "clipboard";
+    }
+
+    function openCalculator(): void {
+        _toggleOrOpen("calculator");
+    }
+
+    function openMedia(): void {
+        _toggleOrOpen("media");
+    }
+
+    function openCalendar(): void {
+        _toggleOrOpen("calendar");
+    }
+
+    function openWeather(): void {
+        _toggleOrOpen("weather");
+    }
+
+    function openTimer(tab = ""): void {
+        if (locked)
+            return;
+        if (!barsVisible)
+            barsVisible = true;
+        if (tab !== "")
+            timerTab = tab;
+        if (mode === "timer" && tab === "") {
+            mode = "bar";
+            return;
+        }
+        trayMenuOpen = false;
+        mode = "timer";
     }
 
     function showToast(): void {
@@ -66,6 +218,10 @@ Singleton {
 
     function closeOverlay(): void {
         mode = "bar";
+    }
+
+    function triggerMediaPulse(): void {
+        mediaPulseRevision += 1;
     }
 
     function lockScreen(): void {

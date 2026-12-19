@@ -8,15 +8,29 @@ import ".."
 PopupWindow {
     id: root
 
+    property var rootHandle: null
     property var menuStack: []
     property var headings: []
     property int selectedIndex: -1
+    property Item anchorTarget: null
+
+    readonly property bool inSubmenu: menuStack.length > 1
+    readonly property var currentSubHandle: inSubmenu ? menuStack[menuStack.length - 1] : null
+    readonly property var activeChildren: inSubmenu ? subOpener.children : rootOpener.children
 
     function openFor(menu: QsMenuHandle, target: Item, title: string): void {
+        // Clicking the same tray icon again toggles the menu closed
+        if (visible && anchorTarget === target) {
+            visible = false;
+            return;
+        }
+        anchorTarget = target;
         anchor.item = target;
+        rootHandle = menu;
         menuStack = [menu];
         headings = [title];
         selectedIndex = -1;
+        list.contentY = 0;
         visible = true;
     }
 
@@ -25,6 +39,7 @@ PopupWindow {
             menuStack = menuStack.slice(0, -1);
             headings = headings.slice(0, -1);
             selectedIndex = -1;
+            list.contentY = 0;
         }
     }
 
@@ -43,8 +58,8 @@ PopupWindow {
     }
 
     function moveSelection(direction: int): void {
-        const entries = opener.children.values;
-        if (!entries.length)
+        const entries = activeChildren.values;
+        if (!entries || !entries.length)
             return;
         for (let i = 1; i <= entries.length; i++) {
             const next = (selectedIndex + direction * i + entries.length) % entries.length;
@@ -64,7 +79,7 @@ PopupWindow {
     grabFocus: true
     color: Theme.transparent
     implicitWidth: 280
-    implicitHeight: Math.min(500, content.implicitHeight + 16)
+    implicitHeight: Math.min(500, Math.max(76, content.implicitHeight + 16))
     anchor.edges: Edges.Bottom
     anchor.gravity: Edges.Bottom
     anchor.margins.top: 8
@@ -73,12 +88,24 @@ PopupWindow {
         if (!visible) {
             menuStack = [];
             headings = [];
+            rootHandle = null;
+            anchorTarget = null;
+            selectedIndex = -1;
         }
     }
 
+    // Keep root DBusMenuHandle referenced for the entire lifetime of the popup!
+    // Dropping this ref destroys the underlying DBusMenu and all submenu entries.
     QsMenuOpener {
-        id: opener
-        menu: root.visible && root.menuStack.length ? root.menuStack[root.menuStack.length - 1] : null
+        id: rootOpener
+        menu: root.visible ? root.rootHandle : null
+    }
+
+    // Secondary opener for active submenu levels; calling ref() emits DBus
+    // "opened" so lazy submenus (e.g. nm-applet, blueman) populate their children.
+    QsMenuOpener {
+        id: subOpener
+        menu: root.visible ? root.currentSubHandle : null
     }
 
     Rectangle {
@@ -91,11 +118,18 @@ PopupWindow {
 
         Keys.onEscapePressed: root.visible = false
         Keys.onLeftPressed: root.back()
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Backspace) {
+                root.back();
+                event.accepted = true;
+            }
+        }
         Keys.onUpPressed: root.moveSelection(-1)
         Keys.onDownPressed: root.moveSelection(1)
-        Keys.onReturnPressed: root.trigger(opener.children.values[root.selectedIndex])
+        Keys.onReturnPressed: root.trigger(root.activeChildren.values[root.selectedIndex])
+        Keys.onEnterPressed: root.trigger(root.activeChildren.values[root.selectedIndex])
         Keys.onRightPressed: {
-            const entry = opener.children.values[root.selectedIndex];
+            const entry = root.activeChildren.values[root.selectedIndex];
             if (entry?.hasChildren)
                 root.trigger(entry);
         }
@@ -113,16 +147,61 @@ PopupWindow {
                 width: list.width
                 spacing: 2
 
-                BarButton {
+                // Header (acts as Back button when inside a submenu)
+                Rectangle {
                     width: content.width
-                    text: (root.menuStack.length > 1 ? "‹  " : "") + (root.headings[root.headings.length - 1] || "Menu")
-                    foreground: Theme.accent
-                    onClicked: root.back()
+                    height: 30
+                    radius: 9
+                    color: root.inSubmenu && headerMouse.containsMouse ? Theme.hover : Theme.transparent
+
+                    Row {
+                        anchors.fill: parent
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
+                        spacing: 6
+
+                        Text {
+                            visible: root.inSubmenu
+                            text: "󰅁"
+                            color: Theme.accent
+                            font.family: Theme.iconFont
+                            font.pixelSize: 15
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        Text {
+                            width: parent.width - (root.inSubmenu ? 24 : 0)
+                            text: root.headings[root.headings.length - 1] || "Menu"
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            color: Theme.accent
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Settings.fontSize
+                            font.weight: Font.DemiBold
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    MouseArea {
+                        id: headerMouse
+                        anchors.fill: parent
+                        enabled: root.inSubmenu
+                        hoverEnabled: true
+                        cursorShape: root.inSubmenu ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: root.back()
+                    }
+                }
+
+                Rectangle {
+                    width: content.width - 12
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    height: 1
+                    color: Theme.separator
                 }
 
                 Repeater {
                     id: items
-                    model: opener.children
+                    model: root.activeChildren
 
                     Rectangle {
                         id: entryItem
@@ -176,12 +255,12 @@ PopupWindow {
                         Text {
                             visible: entryItem.modelData.hasChildren && !entryItem.modelData.isSeparator
                             anchors.right: parent.right
-                            anchors.rightMargin: 10
+                            anchors.rightMargin: 8
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "›"
+                            text: "󰅂"
                             color: Theme.muted
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 16
+                            font.family: Theme.iconFont
+                            font.pixelSize: 15
                         }
 
                         MouseArea {
@@ -193,6 +272,19 @@ PopupWindow {
                             onClicked: root.trigger(entryItem.modelData)
                         }
                     }
+                }
+
+                // Fallback when submenu has no entries yet
+                Text {
+                    visible: items.count === 0
+                    width: content.width
+                    height: 30
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    text: "No options"
+                    color: Theme.subtle
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Settings.smallFontSize + 1
                 }
             }
         }

@@ -1,0 +1,6 @@
+Q_APPS = "quickshell ipc call island launcher"
+Q_NOTIFICATIONS = "quickshell ipc call island notifications"
+Q_LOCK = "quickshell ipc call island lock"
+Q_POWER_MENU = "quickshell ipc call island power"
+Q_BAR_TOGGLE = "quickshell ipc call island toggle"
+Q_RELOAD = "quickshell ipc call island reload"

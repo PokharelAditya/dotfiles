@@ -3,8 +3,8 @@ pragma Singleton
 import Quickshell
 
 Singleton {
-    // Monitor classification (matches Waybar's configLaptop)
-    readonly property list<string> laptopOutputs: ["eDP-1", "eDP-2"]
+    // Fallback monitor order (overridden by persisted StateStore.monitorPriority)
+    readonly property list<string> laptopOutputs: ["eDP-2", "eDP-1"]
     readonly property list<string> excludedOutputs: []
     readonly property bool showSpecialWorkspaces: true
 
@@ -17,7 +17,7 @@ Singleton {
     readonly property int sectionGap: 10
     readonly property int edgeMargin: 12
 
-    // Waybar-inspired workspaces
+    // Workspaces
     readonly property int workspaceHeight: 24
     readonly property int workspaceMinWidth: 26
     readonly property int workspaceActiveMinWidth: 46
@@ -39,6 +39,20 @@ Singleton {
     readonly property int notificationHistoryMaxHeight: 500
     readonly property int powerMenuWidth: 530
     readonly property int powerMenuHeight: 132
+    readonly property int captureWidth: 520
+    readonly property int captureHeight: 258
+    readonly property int clipboardWidth: 560
+    readonly property int clipboardHeight: 460
+    readonly property int calculatorWidth: 380
+    readonly property int calculatorHeight: 450
+    readonly property int mediaWidth: 470
+    readonly property int mediaHeight: 280
+    readonly property int calendarWidth: 500
+    readonly property int calendarHeight: 420
+    readonly property int weatherWidth: 460
+    readonly property int weatherHeight: 410
+    readonly property int timerWidth: 490
+    readonly property int timerHeight: 500
 
     // Timings (ms)
     readonly property int animationDuration: 240
@@ -55,13 +69,17 @@ Singleton {
     readonly property int brightnessStep: 5
     readonly property int criticalBattery: 20
 
+    // Directories (outside ~/.config/quickshell!)
+    readonly property string picturesDir: (Quickshell.env("HOME") || "/home/adityaarch") + "/Pictures"
+    readonly property string videosDir: (Quickshell.env("HOME") || "/home/adityaarch") + "/Videos"
+
     readonly property list<string> audioMixerCommand: ["pavucontrol"]
     readonly property list<string> terminalCommand: ["kitty"]
     readonly property list<string> logoutCommand: ["hyprshutdown"]
     readonly property list<string> hibernateCommand: ["systemctl", "hibernate"]
     readonly property list<string> rebootCommand: ["systemctl", "reboot"]
     readonly property list<string> poweroffCommand: ["systemctl", "poweroff"]
-    readonly property string pamConfig: "hyprlock"
+    readonly property string pamConfig: "login"
 
     function isLaptop(output: string): bool {
         return laptopOutputs.includes(output);

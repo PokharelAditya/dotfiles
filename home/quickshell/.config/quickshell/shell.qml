@@ -1,3 +1,4 @@
+//@ pragma IconTheme Papirus-Dark
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -10,8 +11,7 @@ import "components"
 ShellRoot {
     id: root
 
-    property bool barsVisible: true
-
+    // Main + workspace-only islands on all non-excluded screens
     Variants {
         id: bars
         model: Quickshell.screens.filter(s => !Settings.excludedOutputs.includes(s.name))
@@ -19,25 +19,88 @@ ShellRoot {
         Island {
             required property ShellScreen modelData
             screen: modelData
-            visible: root.barsVisible && !ShellState.locked
+        }
+    }
+
+    // Left & Right Edge Performance Bars (strictly attached to the current main bar monitor!)
+    Variants {
+        id: leftPerfBars
+        model: Quickshell.screens.filter(s => !Settings.excludedOutputs.includes(s.name))
+
+        PerfBarLeft {
+            required property ShellScreen modelData
+            screen: modelData
+        }
+    }
+
+    Variants {
+        id: rightPerfBars
+        model: Quickshell.screens.filter(s => !Settings.excludedOutputs.includes(s.name))
+
+        PerfBarRight {
+            required property ShellScreen modelData
+            screen: modelData
         }
     }
 
     LockScreen {}
 
+    // Ensure background services initialize cleanly on shell startup
+    Component.onCompleted: {
+        void ClipboardService.loading;
+        void ScreenTimeService.todayTotalSec;
+        void ProfileService.available;
+        void WeatherService.ready;
+    }
+
     IpcHandler {
         target: "island"
 
+        // === Core Bar & Performance Bars ===
+        function toggle(): void {
+            ShellState.toggleBars();
+        }
+
+        function togglePerf(): void {
+            ShellState.togglePerfBars();
+        }
+
+        function setPerf(enabled: bool): void {
+            ShellState.setPerfBars(enabled);
+        }
+
+        function close(): void {
+            ShellState.closeOverlay();
+        }
+
+        function reload(): void {
+            Quickshell.reload(false);
+        }
+
+        // === Monitor Selection (Priority Persisted Across Boot) ===
+        function setMonitor(name: string): string {
+            return ShellState.setMainMonitor(name) ? ("Main monitor set to " + name) : ("Monitor not connected: " + name);
+        }
+
+        function cycleMonitor(): string {
+            return ShellState.cycleMainMonitor();
+        }
+
+        function monitors(): string {
+            return JSON.stringify({
+                main: ShellState.mainMonitorName,
+                connected: Quickshell.screens.map(s => s.name),
+                priority: StateStore.monitorPriority
+            });
+        }
+
+        // === Launcher / Power / Lock ===
         function launcher(): void {
             ShellState.openLauncher();
         }
 
         function launcherTab(tab: string): void {
             ShellState.openLauncher(tab);
-        }
-
-        function notifications(): void {
-            ShellState.openNotifications();
         }
 
         function power(): void {
@@ -48,21 +111,133 @@ ShellRoot {
             ShellState.lockScreen();
         }
 
-        function close(): void {
-            ShellState.closeOverlay();
+        // === Notifications & DND ===
+        function notifications(): void {
+            ShellState.openNotifications();
         }
 
-        function toggle(): void {
-            root.barsVisible = !root.barsVisible;
+        function dismissToast(): void {
+            Notifications.dismissToast();
         }
 
-        function reload(): void {
-            Quickshell.reload(false);
+        function clearToast(): void {
+            Notifications.dismissToast();
         }
 
+        function clearNotifications(): void {
+            Notifications.clearAll();
+        }
+
+        function dnd(): string {
+            Notifications.toggleDnd();
+            return Notifications.dnd ? "on" : "off";
+        }
+
+        function setDnd(enabled: bool): void {
+            Notifications.setDnd(enabled);
+        }
+
+        // === Screenshot & Screen Recorder (gpu-screen-recorder) ===
+        function screenshot(): void {
+            CaptureService.takeScreenshot("monitor");
+        }
+
+        function screenshotMenu(): void {
+            ShellState.openCapture("screenshot");
+        }
+
+        function capture(): void {
+            ShellState.openCapture("screenshot");
+        }
+
+        function record(): void {
+            ShellState.openCapture("record");
+        }
+
+        function toggleRecord(): void {
+            CaptureService.toggleRecording();
+        }
+
+        function setScreenshotOptions(save: bool, copy: bool): bool {
+            if (!save && !copy) return false;
+            StateStore.screenshotSave = save;
+            StateStore.screenshotCopy = copy;
+            StateStore.saveSoon();
+            return true;
+        }
+
+        function dismissNotification(uid: int): void { Notifications.dismiss(uid); }
+
+        // === Clipboard & Emojis ===
+        function clipboard(): void {
+            ShellState.openClipboard("text");
+        }
+
+        function clipboardTab(tab: string): void {
+            ShellState.openClipboard(tab);
+        }
+
+        function emojis(): void {
+            ShellState.openClipboard("emojis");
+        }
+
+        // === Calculator / Calendar / Weather / Media / Timer & Screen Time ===
+        function calculator(): void {
+            ShellState.openCalculator();
+        }
+
+        function calendar(): void {
+            ShellState.openCalendar();
+        }
+
+        function weather(): void {
+            ShellState.openWeather();
+        }
+
+        function media(): void {
+            ShellState.openMedia();
+        }
+
+        function toggleVisualizer(): string {
+            StateStore.toggleVisualizer();
+            return StateStore.visualizerEnabled ? "on" : "off";
+        }
+
+        function setVisualizer(enabled: bool): void {
+            StateStore.setVisualizer(enabled);
+        }
+
+        function timer(): void {
+            ShellState.openTimer("timer");
+        }
+
+        function screentime(): void {
+            ShellState.openTimer("screentime");
+        }
+
+        function startTimer(seconds: int): void {
+            ScreenTimeService.setTimerPreset(seconds);
+            ScreenTimeService.toggleTimer();
+        }
+
+        function pauseTimer(): void {
+            if (ScreenTimeService.timerRunning) ScreenTimeService.toggleTimer();
+        }
+
+        function clearScreenTime(): void { ScreenTimeService.clearAllScreenTime(); }
+
+        // === ASUS Power Profile ===
+        function cycleProfile(): void {
+            ProfileService.cycle();
+        }
+
+        // === Diagnostics ===
         function status(): string {
             return JSON.stringify({
-                visible: root.barsVisible,
+                visible: ShellState.barsVisible,
+                perfBarsVisible: ShellState.perfBarsVisible,
+                mainMonitor: ShellState.mainMonitorName,
+                monitorPriority: StateStore.monitorPriority,
                 mode: ShellState.mode,
                 launcherTab: ShellState.launcherTab,
                 locked: ShellState.locked,
@@ -73,13 +248,34 @@ ShellRoot {
                 notificationsCount: Notifications.count,
                 unreadNotifications: Notifications.unreadCount,
                 dnd: Notifications.dnd,
+                profileAvailable: ProfileService.available,
+                profile: ProfileService.profile,
+                mediaPlaying: MediaService.isPlaying,
+                mediaPlayers: MediaService.playerCount,
+                visualizerEnabled: StateStore.visualizerEnabled,
+                recording: CaptureService.recording,
+                recorderPid: CaptureService.recorderPid,
+                recordFile: CaptureService.recordFilePath,
+                captureBusy: CaptureService.busy,
+                toastUid: Notifications.activeToast?.uid ?? null,
+                stateLoaded: StateStore.loaded,
+                performance: ({ active: PerfService.active, cpuUsage: PerfService.cpuUsage, cpuTemp: PerfService.cpuTemp,
+                    memory: PerfService.memUsage, dgpu: PerfService.dgpuAvailable, gpuTemp: PerfService.gpuTemp }),
+                perfBars: leftPerfBars.instances.concat(rightPerfBars.instances).map(b => ({
+                    output: b.screen?.name, visible: b.visible, detail: b.detailLevel, available: b.availableWidth
+                })),
+                screenshotSave: StateStore.screenshotSave,
+                screenshotCopy: StateStore.screenshotCopy,
+                weatherReady: WeatherService.ready,
+                weatherLocation: WeatherService.locationName,
+                screenTimeTodaySec: ScreenTimeService.todayTotalSec,
+                timerRunning: ScreenTimeService.timerRunning,
+                timerRemaining: ScreenTimeService.timerRemainingSec,
                 batteryPercent: Desktop.batteryPresent ? Desktop.batteryPercent : null,
                 batteryState: Desktop.charging ? "charging" : Desktop.discharging ? "discharging" : "plugged_full",
                 brightness: Desktop.brightnessReady ? Desktop.brightness : null,
                 volume: Desktop.audioReady ? Desktop.volume : null,
-                muted: Desktop.muted,
-                audioReady: Desktop.audioReady,
-                micReady: Desktop.micReady
+                muted: Desktop.muted
             });
         }
     }

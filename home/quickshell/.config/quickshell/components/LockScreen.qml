@@ -12,12 +12,13 @@ Scope {
     property string currentInput: ""
     property string pendingPassword: ""
     property bool authenticating: false
+    property bool unlocking: false
     property string errorText: ""
     property int shakeCount: 0
     readonly property string username: Quickshell.env("USER") || "adityaarch"
 
     function submit(): void {
-        if (authenticating || currentInput.length === 0)
+        if (authenticating || unlocking || currentInput.length === 0)
             return;
         pendingPassword = currentInput;
         currentInput = "";
@@ -31,16 +32,33 @@ Scope {
         }
     }
 
+    function beginUnlockMorph(): void {
+        unlocking = true;
+        unlockFinishTimer.restart();
+    }
+
     Connections {
         target: ShellState
         function onLockedChanged(): void {
             if (ShellState.locked) {
+                unlockFinishTimer.stop();
                 root.currentInput = "";
                 root.pendingPassword = "";
                 root.authenticating = false;
+                root.unlocking = false;
                 root.errorText = "";
+            } else {
+                unlockFinishTimer.stop();
+                root.unlocking = false;
             }
         }
+    }
+
+    // Wait for the reverse morph back into the top bar pill before releasing session lock
+    Timer {
+        id: unlockFinishTimer
+        interval: 370
+        onTriggered: ShellState.unlockScreen()
     }
 
     PamContext {
@@ -62,7 +80,7 @@ Scope {
             if (result === PamResult.Success) {
                 root.currentInput = "";
                 root.errorText = "";
-                ShellState.unlockScreen();
+                root.beginUnlockMorph();
             } else {
                 root.errorText = pam.message && pam.messageIsError ? pam.message : "Incorrect password";
                 root.shakeCount += 1;
@@ -83,37 +101,158 @@ Scope {
 
         WlSessionLockSurface {
             id: surface
-            color: Theme.lockScrim
+            color: Theme.transparent
+
+            // Wait until the compositor configures real surface dimensions (> 0)
+            // so the card snaps to the exact top-center bar pill BEFORE animations enable!
+            readonly property real viewW: surface.width > 0 ? surface.width : (surface.screen?.width ?? 1920)
+            readonly property real viewH: surface.height > 0 ? surface.height : (surface.screen?.height ?? 1080)
+            readonly property bool configured: surface.width > 0 && surface.height > 0 && !!surface.screen?.name
+            property bool readyForAnim: false
+            property bool entered: false
+            readonly property bool isExpanded: entered && !root.unlocking
+            readonly property bool isLaptopScreen: ShellState.isMainMonitor(surface.screen?.name ?? "")
+
+
+            // Exact bar pill geometry on this screen (origin & destination of morph!)
+            readonly property real originW: isLaptopScreen
+                ? Math.min(viewW - 24, Math.max(240, ShellState.barWidth))
+                : 150
+            readonly property real originH: ShellState.barHeight
+            readonly property real originX: isLaptopScreen
+                ? Math.max(Settings.edgeMargin, Math.min(viewW - originW - Settings.edgeMargin, ShellState.barX))
+                : (viewW - originW) / 2
+            readonly property real originY: ShellState.barY
+            readonly property real originR: ShellState.barRadius
+
+            // Expanded glass lock box geometry
+            readonly property real targetW: Math.min(viewW - 48, 390)
+            readonly property real targetH: cardCol.implicitHeight + 60
+            readonly property real targetX: (viewW - targetW) / 2
+            readonly property real targetY: (viewH - targetH) / 2
 
             Item {
                 anchors.fill: parent
 
-                // Subtle vignette / radial tint for depth over blurred desktop
-                Rectangle {
-                    anchors.fill: parent
-                    gradient: Gradient {
-                        GradientStop { position: 0.0; color: Qt.alpha(Theme.black, 0.16) }
-                        GradientStop { position: 0.5; color: Theme.transparent }
-                        GradientStop { position: 1.0; color: Qt.alpha(Theme.black, 0.34) }
+                // Associate the frame clock with this surface's content item.
+                // Paint the configured bar geometry before enabling its morph.
+                FrameAnimation {
+                    property int frames: 0
+                    running: surface.configured && !surface.entered
+                    onTriggered: {
+                        frames += 1;
+                        if (frames >= 2 && ShellState.locked && !root.unlocking) {
+                            surface.readyForAnim = true;
+                            surface.entered = true;
+                        }
                     }
                 }
 
-                // Centered Frosted Glass Lock Card
+                // Translucent glass backdrop veil (fades in/out smoothly with the morph)
+                Rectangle {
+                    anchors.fill: parent
+                    color: Theme.lockScrim
+                    opacity: surface.isExpanded ? 1 : 0
+
+                    Behavior on opacity {
+                        enabled: surface.readyForAnim
+                        NumberAnimation {
+                            duration: surface.isExpanded ? 340 : 240
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: Qt.alpha(Theme.black, 0.16) }
+                            GradientStop { position: 0.5; color: Theme.transparent }
+                            GradientStop { position: 1.0; color: Qt.alpha(Theme.black, 0.34) }
+                        }
+                    }
+                }
+
+                // Morphing Bar -> Glass Lock Card (and exact mirror reverse on unlock!)
                 Rectangle {
                     id: card
-                    anchors.centerIn: parent
-                    width: Math.min(parent.width - 48, 390)
-                    height: cardCol.implicitHeight + 60
-                    radius: 28
-                    color: Theme.lockCard
+                    x: surface.isExpanded ? surface.targetX : surface.originX
+                    y: surface.isExpanded ? surface.targetY : surface.originY
+                    width: surface.isExpanded ? surface.targetW : surface.originW
+                    height: surface.isExpanded ? surface.targetH : surface.originH
+                    radius: surface.isExpanded ? 28 : surface.originR
+                    color: surface.isExpanded ? Theme.lockCard : Theme.panel
                     border.width: 1
-                    border.color: root.errorText !== "" ? Theme.dangerBorder : Theme.lockCardBorder
+                    border.color: root.errorText !== ""
+                        ? Theme.dangerBorder
+                        : surface.isExpanded
+                            ? Theme.lockCardBorder
+                            : Theme.border
+                    clip: true
+
+                    Behavior on x {
+                        enabled: surface.readyForAnim
+                        NumberAnimation { duration: 360; easing.type: Easing.OutCubic }
+                    }
+                    Behavior on y {
+                        enabled: surface.readyForAnim
+                        NumberAnimation { duration: 360; easing.type: Easing.OutCubic }
+                    }
+                    Behavior on width {
+                        enabled: surface.readyForAnim
+                        NumberAnimation { duration: 360; easing.type: Easing.OutCubic }
+                    }
+                    Behavior on height {
+                        enabled: surface.readyForAnim
+                        NumberAnimation { duration: 360; easing.type: Easing.OutCubic }
+                    }
+                    Behavior on radius {
+                        enabled: surface.readyForAnim
+                        NumberAnimation { duration: 360; easing.type: Easing.OutCubic }
+                    }
+                    Behavior on color {
+                        enabled: surface.readyForAnim
+                        ColorAnimation { duration: 280 }
+                    }
+
+                    // Subtle bar-state ghost clock visible right at the start/end of morph
+                    Text {
+                        anchors.centerIn: parent
+                        text: Qt.formatDateTime(Desktop.date, Settings.timeFormat)
+                        color: Theme.foreground
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Settings.fontSize
+                        font.weight: Font.DemiBold
+                        opacity: surface.isExpanded ? 0 : 0.85
+                        visible: opacity > 0.02
+
+                        Behavior on opacity {
+                            enabled: surface.readyForAnim
+                            NumberAnimation { duration: 130 }
+                        }
+                    }
 
                     Column {
                         id: cardCol
                         anchors.centerIn: parent
-                        width: parent.width - 64
+                        width: surface.targetW - 64
                         spacing: 18
+                        opacity: surface.isExpanded ? 1 : 0
+                        scale: surface.isExpanded ? 1 : 0.92
+
+                        Behavior on opacity {
+                            enabled: surface.readyForAnim
+                            NumberAnimation {
+                                duration: surface.isExpanded ? 260 : 120
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+                        Behavior on scale {
+                            enabled: surface.readyForAnim
+                            NumberAnimation {
+                                duration: 300
+                                easing.type: Easing.OutCubic
+                            }
+                        }
 
                         // Clock & Date
                         Column {
@@ -125,6 +264,7 @@ Scope {
                                 spacing: 8
 
                                 Text {
+                                    id: lockClockTxt
                                     text: Qt.formatDateTime(Desktop.date, "h:mm")
                                     color: Theme.foreground
                                     font.family: Theme.fontFamily
@@ -138,7 +278,7 @@ Scope {
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 18
                                     font.weight: Font.DemiBold
-                                    anchors.baseline: parent.children[0].baseline
+                                    anchors.baseline: lockClockTxt.baseline
                                 }
                             }
 
@@ -212,6 +352,14 @@ Scope {
                                 }
 
                                 Connections {
+                                    target: surface
+                                    function onIsExpandedChanged(): void {
+                                        if (surface.isExpanded)
+                                            passInput.forceActiveFocus();
+                                    }
+                                }
+
+                                Connections {
                                     target: root
                                     function onShakeCountChanged(): void {
                                         shakeAnim.restart();
@@ -255,7 +403,7 @@ Scope {
                                             color: Theme.foreground
                                             font.family: Theme.fontFamily
                                             font.pixelSize: Settings.fontSize + 1
-                                            enabled: !root.authenticating
+                                            enabled: !root.authenticating && !root.unlocking
                                             clip: true
                                             text: root.currentInput
                                             onTextEdited: {
@@ -318,10 +466,10 @@ Scope {
                     }
                 }
 
-                // Bottom glass status + quick power pill
+                // Bottom glass status + quick power pill (slides/fades gently with morph)
                 Rectangle {
                     anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 28
+                    anchors.bottomMargin: surface.isExpanded ? 28 : 10
                     anchors.horizontalCenter: parent.horizontalCenter
                     height: 40
                     width: bottomRow.implicitWidth + 24
@@ -329,6 +477,16 @@ Scope {
                     color: Theme.lockCard
                     border.width: 1
                     border.color: Theme.lockCardBorder
+                    opacity: surface.isExpanded ? 1 : 0
+
+                    Behavior on anchors.bottomMargin {
+                        enabled: surface.readyForAnim
+                        NumberAnimation { duration: 320; easing.type: Easing.OutCubic }
+                    }
+                    Behavior on opacity {
+                        enabled: surface.readyForAnim
+                        NumberAnimation { duration: surface.isExpanded ? 280 : 140 }
+                    }
 
                     Row {
                         id: bottomRow
@@ -394,7 +552,7 @@ Scope {
                     }
                 }
 
-                // Clicking anywhere on lock surface keeps focus on password input
+                // Clicking anywhere keeps focus on password input
                 MouseArea {
                     anchors.fill: parent
                     z: -1

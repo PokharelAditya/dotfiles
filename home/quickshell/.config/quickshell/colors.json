@@ -1,0 +1,18 @@
+{
+  "background": "#0d0f08",
+  "surface": "#171a11",
+  "surfaceHigh": "#25291d",
+  "foreground": "#e3e3d7",
+  "muted": "#c6c8b9",
+  "subtle": "#868b7c",
+  "accent": "#b7d085",
+  "accentDim": "#7c9b3c",
+  "accentText": "#253600",
+  "secondary": "#c2c9ad",
+  "tertiary": "#a0d0c5",
+  "warning": "#e7c88d",
+  "critical": "#ffb4ab",
+  "criticalContainer": "#521c18",
+  "black": "#000000",
+  "recording": "#ffb4ab"
+}

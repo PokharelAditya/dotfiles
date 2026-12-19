@@ -6,7 +6,8 @@ import Quickshell.Services.SystemTray
 import ".."
 
 // Right side of workspaces (visual order left -> right:
-// Sound [expandable], Mic [icon only], Brightness [expandable], Tray [hover drawer])
+// [Rec indicator if recording] | Sound [expandable] | Mic | Brightness [expandable] |
+// ASUS Power Profile [icon only] | Battery | Divider | Tray hover drawer)
 Row {
     id: root
 
@@ -15,7 +16,7 @@ Row {
 
     property bool trayHovered: false
     readonly property bool trayOpen: trayHovered || ShellState.trayMenuOpen
-    readonly property bool hasAttentionTray: SystemTray.items.values.some(i => i.status === Status.NeedsAttention)
+    readonly property bool hasAttentionTray: SystemTray.items.values.some(i => i && i.status === Status.NeedsAttention)
 
     Timer {
         id: trayCloseTimer
@@ -30,6 +31,64 @@ Row {
 
     function leaveTray(): void {
         trayCloseTimer.restart();
+    }
+
+    // 0. Live Screen Recording Indicator (visible ONLY while recording!)
+    Rectangle {
+        id: recPill
+        visible: CaptureService.recording
+        implicitWidth: recRow.implicitWidth + 12
+        implicitHeight: root.height - 2
+        anchors.verticalCenter: parent.verticalCenter
+        radius: height / 2
+        color: Qt.alpha(Theme.recording, 0.22)
+        border.width: 1
+        border.color: Qt.alpha(Theme.recording, 0.55)
+
+        Row {
+            id: recRow
+            anchors.centerIn: parent
+            spacing: 5
+
+            Rectangle {
+                id: recDot
+                width: 7
+                height: 7
+                radius: 3.5
+                color: Theme.recording
+                anchors.verticalCenter: parent.verticalCenter
+
+                SequentialAnimation on opacity {
+                    running: CaptureService.recording
+                    loops: Animation.Infinite
+                    NumberAnimation { to: 0.25; duration: 600; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 1.0; duration: 600; easing.type: Easing.InOutSine }
+                }
+            }
+
+            Text {
+                text: CaptureService.recordElapsedText
+                color: Theme.foreground
+                font.family: Theme.fontFamily
+                font.pixelSize: Settings.smallFontSize + 1
+                font.weight: Font.DemiBold
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+
+        MouseArea {
+            id: recMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: CaptureService.stopRecording()
+        }
+
+        Hint {
+            target: recPill
+            text: "Recording " + CaptureService.recordTargetLabel + "\nClick to stop & save"
+            shown: recMouse.containsMouse && !recMouse.pressed
+        }
     }
 
     // 1. Sound icon + expandable slider/percentage on hover or volume change
@@ -55,7 +114,6 @@ Row {
             anchors.centerIn: parent
             spacing: 0
 
-            // Sound icon click / scroll target
             Item {
                 id: volIconTarget
                 width: 24
@@ -93,7 +151,6 @@ Row {
                 }
             }
 
-            // Expandable volume bar + % to the right of the icon
             ExpandableSlot {
                 expanded: volumeBox.expanded
                 contentWidth: volDetail.implicitWidth
@@ -105,7 +162,6 @@ Row {
 
                     Item { width: 2; height: 1 }
 
-                    // Interactive volume track
                     Item {
                         id: volTrack
                         width: 64
@@ -173,7 +229,7 @@ Row {
         }
     }
 
-    // 2. Mic icon ONLY (on/off, no numbers)
+    // 2. Mic icon ONLY (on/off)
     BarButton {
         visible: Desktop.micReady
         icon: Desktop.micIcon
@@ -315,6 +371,42 @@ Row {
         }
     }
 
+    // 4. ASUS Power Profile icon ONLY (via asusd.service D-Bus, click to cycle)
+    BarButton {
+        visible: ProfileService.available
+        icon: ProfileService.icon
+        iconColor: ProfileService.profile === "performance"
+            ? Theme.warning
+            : ProfileService.profile === "quiet"
+                ? Theme.tertiary
+                : Theme.accent
+        horizontalPadding: 5
+        tooltip: "Power Profile · " + ProfileService.label + "\nClick to switch"
+        onClicked: button => {
+            if (button === Qt.LeftButton)
+                ProfileService.cycle();
+        }
+    }
+
+    // 5. Battery (moved right of power profile icon; click opens Power Menu)
+    BarButton {
+        visible: Desktop.batteryPresent
+        icon: Desktop.batteryIcon
+        text: Desktop.discharging ? Desktop.batteryPercent + "%" : ""
+        iconColor: Desktop.batteryCritical
+            ? Theme.critical
+            : Desktop.charging
+                ? Theme.accent
+                : Theme.muted
+        foreground: Desktop.batteryCritical ? Theme.critical : Theme.foreground
+        tooltip: Desktop.batteryTooltip + "\nClick for Power Menu"
+        horizontalPadding: Desktop.discharging ? 7 : 5
+        onClicked: button => {
+            if (button === Qt.LeftButton)
+                ShellState.openPower();
+        }
+    }
+
     // Subtle divider before Tray Drawer
     Item {
         width: 7
@@ -328,7 +420,7 @@ Row {
         }
     }
 
-    // 4. Tray hover icon -> expands system tray icons + quick shell actions on hover!
+    // 6. Tray hover icon -> expands system tray icons + quick shell actions on hover!
     Rectangle {
         id: trayDrawer
         implicitWidth: trayRow.implicitWidth + 8
@@ -354,7 +446,7 @@ Row {
             anchors.centerIn: parent
             spacing: 0
 
-            // Resting icon to reveal tray on hover
+            // Resting chevron (plus subtle unread notification dot if any!)
             Item {
                 width: 24
                 height: root.height
@@ -376,7 +468,7 @@ Row {
                 }
 
                 Rectangle {
-                    visible: root.hasAttentionTray && !root.trayOpen
+                    visible: (root.hasAttentionTray || Notifications.unreadCount > 0) && !root.trayOpen
                     anchors.top: parent.top
                     anchors.right: parent.right
                     anchors.topMargin: 4
@@ -384,7 +476,7 @@ Row {
                     width: 5
                     height: 5
                     radius: 2.5
-                    color: Theme.warning
+                    color: root.hasAttentionTray ? Theme.warning : Theme.accent
                 }
             }
 
@@ -412,6 +504,48 @@ Row {
                             height: 12
                             color: Theme.separator
                         }
+                    }
+
+                    // Switch Main Bar Monitor (shown when >1 monitor is connected)
+                    BarButton {
+                        visible: Quickshell.screens.length > 1
+                        icon: "󰍹"
+                        iconColor: Theme.muted
+                        horizontalPadding: 5
+                        tooltip: "Main Bar Monitor: " + ShellState.mainMonitorName + "\nClick to move main bar to next monitor"
+                        onClicked: ShellState.cycleMainMonitor()
+                    }
+
+                    BarButton {
+                        icon: "󰄀"
+                        iconColor: CaptureService.recording ? Theme.recording : Theme.muted
+                        horizontalPadding: 5
+                        tooltip: "Screenshot & Screen Recorder"
+                        onClicked: ShellState.openCapture("screenshot")
+                    }
+
+                    BarButton {
+                        icon: "󰅌"
+                        iconColor: Theme.muted
+                        horizontalPadding: 5
+                        tooltip: "Clipboard & Emojis"
+                        onClicked: ShellState.openClipboard("text")
+                    }
+
+                    BarButton {
+                        icon: "󰃬"
+                        iconColor: Theme.muted
+                        horizontalPadding: 5
+                        tooltip: "Calculator"
+                        onClicked: ShellState.openCalculator()
+                    }
+
+                    BarButton {
+                        icon: "󱎫"
+                        iconColor: ScreenTimeService.timerRunning ? Theme.accent : Theme.muted
+                        horizontalPadding: 5
+                        tooltip: "Timer & Screen Time"
+                        onClicked: ShellState.openTimer("timer")
                     }
 
                     BarButton {

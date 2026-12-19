@@ -3,38 +3,36 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import ".."
 
+// Single-timeline horizontal reveal slot: width & opacity are both driven by one
+// unified `progress` animation so text, sliders, tray icons, and the island pill
+// move in exact 1:1 lockstep with zero clipping or lag.
 Item {
     id: root
 
     property bool expanded: false
+    property bool alignRight: false
     property real contentWidth: container.childrenRect.width
+    property real progress: expanded ? 1 : 0
     default property alias content: container.data
 
-    implicitWidth: expanded ? contentWidth : 0
-    implicitHeight: Settings.workspaceHeight + 4
-    clip: true
-    visible: width > 0.5 || expanded
-
-    Behavior on implicitWidth {
+    Behavior on progress {
         NumberAnimation {
-            duration: Settings.animationDuration
+            duration: root.expanded ? Settings.animationDuration : 150
             easing.type: Easing.OutCubic
         }
     }
 
+    implicitWidth: contentWidth * progress
+    implicitHeight: Settings.workspaceHeight + 4
+    clip: true
+    visible: progress > 0.001
+
     Item {
         id: container
         anchors.verticalCenter: parent.verticalCenter
-        anchors.left: parent.left
+        x: root.alignRight ? (root.width - width) : 0
         width: root.contentWidth
         height: root.height
-        opacity: root.expanded ? 1 : 0
-
-        Behavior on opacity {
-            NumberAnimation {
-                duration: Settings.fastAnimationDuration
-                easing.type: Easing.OutCubic
-            }
-        }
+        opacity: Math.max(0, Math.min(1, (root.progress - 0.12) / 0.88))
     }
 }

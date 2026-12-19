@@ -15,12 +15,12 @@ bluez-utils 5.88-1
 brightnessctl 0.5.1-3
 btop 1.4.8-1
 cantarell-fonts 1:0.311-1
+cava 1.0.0-2
 chntpw 140201-5
 cliphist 1:0.7.0-2
 discord 1:1.0.175-1
 dnsmasq 2.93-2
 dosfstools 4.2-5
-dunst 1.13.2-3
 efibootmgr 18-4
 entr 5.9-1
 ethtool 1:7.2-1
@@ -41,8 +41,6 @@ glm 1.0.3-1
 gnome-keyring 1:51.1-1
 gnu-free-fonts 20120503-9
 gpu-screen-recorder 6.2.3-1
-gpu-screen-recorder-ui 2.0.3-1
-grim 1.5.0-2
 grub 2:2.16-1
 gvfs 1.62.0-3
 gvfs-mtp 1.62.0-3
@@ -50,7 +48,6 @@ gvfs-smb 1.62.0-3
 htop 3.5.3-1
 hypridle 0.1.8-2
 hyprland 0.57.2-5
-hyprlock 0.9.8-1
 hyprpm 0.57.2-5
 hyprshutdown 0.1.2-5
 i3-wm 4.25.1-1
@@ -98,6 +95,7 @@ pipewire-alsa 1:1.6.12-1
 pipewire-audio 1:1.6.12-1
 pipewire-jack 1:1.6.12-1
 pipewire-pulse 1:1.6.12-1
+playerctl 2.4.1-5
 plymouth 26.134.222-3
 polkit-gnome 0.105-12
 postgresql 18.7-1
@@ -113,7 +111,6 @@ quickshell 0.3.2-1
 radeontop 1.4-3
 ripgrep 16.0.0-1
 rmpc 0.12.0-1
-rofi 2.1.2-1
 rog-control-center 6.5.0-1
 rsync 3.5.2-3
 sbctl 0.18-2
@@ -167,7 +164,6 @@ v4l2loopback-dkms 0.15.4-2
 valgrind 3.25.1-9
 valkey 9.2.2-1
 vulkan-radeon 1:26.3.2-1
-waybar 0.16.0-3
 wayvnc 0.10.2-1
 wev 1.1.0-1
 wget 1.25.0-6
@@ -176,9 +172,9 @@ wireplumber 0.5.21-1
 wl-clipboard 1:2.3.0-1
 wlr-randr 0.5.0-1
 woff2-font-awesome 7.3.1-1
+wtype 0.4-2
 xdg-desktop-portal 1.22.2-1
 xdg-desktop-portal-hyprland 1.5.0-3
-xdg-desktop-portal-wlr 0.8.4-1
 xf86-video-amdgpu 25.0.0-1
 xorg-xev 1.2.7-1
 xorg-xhost 1.0.10-1
