@@ -4,39 +4,73 @@ import QtQuick
 import Quickshell
 
 Singleton {
-    // All shell colours and opacity values live here. Initial palette matches
-    // kitty/themes/skwd-matugen.tinted.conf; no external theme files are written.
+    // All shell colours, opacities, and font families live in this single file
+    // so theming can be swapped or hooked into Matugen later in one place.
+    // Initial palette matches kitty/themes/skwd-matugen.tinted.conf.
     readonly property color background: "#0d0f08"
+    readonly property color surface: "#171a11"
+    readonly property color surfaceHigh: "#25291d"
     readonly property color foreground: "#e3e3d7"
     readonly property color muted: "#c6c8b9"
-    readonly property color subtle: "#74786c"
+    readonly property color subtle: "#868b7c"
     readonly property color accent: "#b7d085"
+    readonly property color accentDim: "#7c9b3c"
     readonly property color accentText: "#253600"
     readonly property color warning: "#e7c88d"
     readonly property color critical: "#ffb4ab"
+    readonly property color criticalContainer: "#521c18"
     readonly property color black: "#000000"
     readonly property color transparent: "transparent"
 
+    // Opacities (panelOpacity matches kitty's 0.69 background_opacity)
     readonly property real panelOpacity: 0.69
-    readonly property real popupOpacity: 0.97
+    readonly property real expandedOpacity: 0.76
+    readonly property real popupOpacity: 0.84
+    readonly property real lockScrimOpacity: 0.34
+    readonly property real lockCardOpacity: 0.66
     readonly property real disabledOpacity: 0.42
     readonly property real pressedScale: 0.94
 
+    // Surfaces & borders
     readonly property color panel: Qt.alpha(background, panelOpacity)
+    readonly property color expandedPanel: Qt.alpha(background, expandedOpacity)
     readonly property color popup: Qt.alpha(background, popupOpacity)
-    readonly property color border: Qt.alpha(accent, 0.23)
-    readonly property color popupBorder: Qt.alpha(accent, 0.30)
-    readonly property color separator: Qt.alpha(muted, 0.18)
-    readonly property color hover: Qt.alpha(foreground, 0.08)
-    readonly property color pressed: Qt.alpha(accent, 0.16)
-    readonly property color workspaceSurface: Qt.alpha(black, 0.16)
-    readonly property color workspaceActive: accent
-    readonly property color workspaceActiveText: accentText
-    readonly property color workspaceText: muted
-    readonly property color workspaceSpecial: Qt.alpha(accent, 0.09)
-    readonly property color workspaceUrgent: Qt.alpha(critical, 0.22)
-    readonly property color occupancy: Qt.alpha(accent, 0.65)
+    readonly property color border: Qt.alpha(accent, 0.22)
+    readonly property color borderStrong: Qt.alpha(accent, 0.34)
+    readonly property color popupBorder: Qt.alpha(accent, 0.28)
+    readonly property color separator: Qt.alpha(muted, 0.16)
+    readonly property color hover: Qt.alpha(foreground, 0.09)
+    readonly property color pressed: Qt.alpha(accent, 0.18)
+    readonly property color chipSurface: Qt.alpha(foreground, 0.07)
+    readonly property color chipActive: Qt.alpha(accent, 0.20)
+    readonly property color inputSurface: Qt.alpha(black, 0.30)
+    readonly property color sliderTrack: Qt.alpha(foreground, 0.15)
+    readonly property color sliderFill: accent
 
-    readonly property string fontFamily: "FiraCode Nerd Font"
-    readonly property string iconFont: "FiraCode Nerd Font"
+    // Waybar-inspired workspace pill tones
+    readonly property color workspaceContainer: Qt.alpha(black, 0.22)
+    readonly property color workspaceInactive: Qt.alpha(surfaceHigh, 0.52)
+    readonly property color workspaceInactiveHover: Qt.alpha(surfaceHigh, 0.88)
+    readonly property color workspaceInactiveText: Qt.alpha(foreground, 0.60)
+    readonly property color workspaceActive: Qt.alpha(accent, 0.90)
+    readonly property color workspaceActiveText: accentText
+    readonly property color workspaceSpecial: Qt.alpha(accentDim, 0.24)
+    readonly property color workspaceSpecialHover: Qt.alpha(accentDim, 0.42)
+    readonly property color workspaceUrgent: Qt.alpha(critical, 0.32)
+    readonly property color occupancy: Qt.alpha(accent, 0.75)
+
+    // Power & notification tones
+    readonly property color dangerSurface: Qt.alpha(critical, 0.16)
+    readonly property color dangerBorder: Qt.alpha(critical, 0.45)
+
+    // Glass lock screen tones
+    readonly property color lockScrim: Qt.alpha(background, lockScrimOpacity)
+    readonly property color lockCard: Qt.alpha(background, lockCardOpacity)
+    readonly property color lockCardBorder: Qt.alpha(accent, 0.28)
+    readonly property color lockInput: Qt.alpha(black, 0.34)
+    readonly property color lockError: critical
+
+    // Typography: Cantarell everywhere for UI, Symbols Nerd Font for icons
+    readonly property string fontFamily: "Cantarell"
+    readonly property string iconFont: "Symbols Nerd Font"
 }

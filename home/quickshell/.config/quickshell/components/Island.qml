@@ -9,79 +9,216 @@ PanelWindow {
     id: root
 
     readonly property bool laptop: Settings.isLaptop(screen?.name ?? "")
-    readonly property bool compact: (screen?.width ?? 1920) < 1360
-    readonly property real sideWidth: Math.max(status.item?.implicitWidth ?? 0, tray.item?.implicitWidth ?? 0)
+    readonly property string activeMode: laptop ? ShellState.mode : "bar"
+    readonly property bool isBar: activeMode === "bar"
+    readonly property bool isModal: laptop && ShellState.modalOpen
+
+    // Screen horizontal center: workspaces stay pixel-locked here in bar mode.
+    readonly property real screenCenterX: root.width / 2
+
+    // Tight-hugging asymmetric bar geometry (workspaces ALWAYS centered!)
+    readonly property real leftContentWidth: leftLoader.item ? leftLoader.item.implicitWidth + Settings.islandPaddingX : Settings.islandPaddingX
+    readonly property real rightContentWidth: rightLoader.item ? rightLoader.item.implicitWidth + Settings.islandPaddingX : Settings.islandPaddingX
+    readonly property real wsHalfWidth: workspaces.implicitWidth / 2
+
+    readonly property real barLeft: laptop
+        ? Math.max(Settings.edgeMargin, screenCenterX - wsHalfWidth - Settings.sectionGap - leftContentWidth)
+        : Math.max(Settings.edgeMargin, screenCenterX - wsHalfWidth - Settings.islandPaddingX)
+
+    readonly property real barRight: laptop
+        ? Math.min(root.width - Settings.edgeMargin, screenCenterX + wsHalfWidth + Settings.sectionGap + rightContentWidth)
+        : Math.min(root.width - Settings.edgeMargin, screenCenterX + wsHalfWidth + Settings.islandPaddingX)
+
+    readonly property real barWidth: Math.max(workspaces.implicitWidth + 2 * Settings.islandPaddingX, barRight - barLeft)
+
+    // Expanded top-centered island geometry for Launcher / Notifications / Power / Toast
+    readonly property real expandedWidth: {
+        const cap = Math.max(320, root.width - 2 * Settings.edgeMargin);
+        if (activeMode === "launcher")
+            return Math.min(cap, Settings.launcherWidth);
+        if (activeMode === "notifications")
+            return Math.min(cap, Settings.notificationHistoryWidth);
+        if (activeMode === "power")
+            return Math.min(cap, Settings.powerMenuWidth);
+        if (activeMode === "toast")
+            return Math.min(cap, Settings.notificationToastWidth);
+        return barWidth;
+    }
+
+    readonly property real expandedHeight: {
+        if (activeMode === "launcher")
+            return Settings.launcherHeight;
+        if (activeMode === "notifications")
+            return historyLoader.item ? historyLoader.item.desiredHeight : 220;
+        if (activeMode === "power")
+            return Settings.powerMenuHeight;
+        if (activeMode === "toast")
+            return toastLoader.item ? toastLoader.item.implicitHeight : 84;
+        return Settings.barHeight;
+    }
+
+    readonly property real targetX: isBar ? barLeft : (root.width - expandedWidth) / 2
+    readonly property real targetWidth: isBar ? barWidth : expandedWidth
+    readonly property real targetHeight: isBar ? Settings.barHeight : expandedHeight
+    readonly property real targetRadius: isBar ? Settings.barHeight / 2 : 20
+
     readonly property var diagnostics: ({
         output: screen?.name,
         laptop: laptop,
+        mode: activeMode,
+        islandX: island.x,
         islandWidth: island.width,
+        islandHeight: island.height,
         screenWidth: screen?.width,
         workspaceCenter: workspaces.x + workspaces.width / 2 + island.x,
         workspaces: workspaces.addresses,
-        activeSpecial: workspaces.activeSpecial,
-        trayVisible: !!tray.item && tray.item.count > 0
+        selectedWorkspaceIndex: workspaces.selectedIndex,
+        activeSpecial: workspaces.activeSpecial
     })
 
+    // 3 anchors (top/left/right) keeps exclusiveZone rock-solid even when expanding!
     anchors.top: true
     anchors.left: true
     anchors.right: true
-    implicitHeight: Settings.topMargin + Settings.islandHeight + Settings.bottomGap
-    exclusiveZone: implicitHeight
+    exclusionMode: ExclusionMode.Normal
+    exclusiveZone: Settings.barReservedHeight
+    implicitHeight: isModal
+        ? (screen?.height ?? 1080)
+        : (isBar && island.height <= Settings.barHeight + 1)
+            ? Settings.barReservedHeight
+            : Math.ceil(Settings.topMargin + Math.max(targetHeight, island.height) + 18)
+
     color: Theme.transparent
-    focusable: false
     WlrLayershell.namespace: "quickshell-island"
     WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.keyboardFocus: isModal ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-    // Only the capsule receives pointer events; the transparent area outside it
-    // remains usable. The same shape requests blur where the compositor supports it.
-    mask: Region { item: island; radius: Settings.islandHeight / 2 }
-    BackgroundEffect.blurRegion: Region { item: island; radius: Settings.islandHeight / 2 }
+    // In bar/toast modes, only the rounded island receives pointer events.
+    // In modal modes, the transparent area catches outside clicks to dismiss cleanly.
+    Region {
+        id: islandMask
+        item: island
+        radius: Math.round(island.radius)
+    }
+    mask: isModal ? null : islandMask
+
+    // Transparent full-screen click-outside catcher active only in modal modes
+    MouseArea {
+        anchors.fill: parent
+        visible: root.isModal
+        onPressed: ShellState.closeOverlay()
+    }
 
     Rectangle {
         id: island
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: root.targetX
         y: Settings.topMargin
-        height: Settings.islandHeight
-        width: Math.min(root.width * Settings.maxWidthFraction, root.laptop
-            ? Math.max(Settings.laptopMinWidth, workspaces.implicitWidth + 2 * (root.sideWidth + Settings.sectionGap + Settings.islandPadding))
-            : workspaces.implicitWidth + 2 * Settings.islandPadding)
-        radius: height / 2
-        color: Theme.panel
+        width: root.targetWidth
+        height: root.targetHeight
+        radius: root.targetRadius
+        color: root.isBar ? Theme.panel : Theme.expandedPanel
         border.width: 1
-        border.color: Theme.border
+        border.color: root.isBar ? Theme.border : Theme.borderStrong
+        clip: true
 
+        Behavior on x {
+            NumberAnimation { duration: Settings.animationDuration; easing.type: Easing.OutCubic }
+        }
         Behavior on width {
             NumberAnimation { duration: Settings.animationDuration; easing.type: Easing.OutCubic }
         }
-
-        Workspaces {
-            id: workspaces
-            anchors.centerIn: parent
-            outputName: root.screen?.name ?? ""
-            maxWidth: Math.max(Settings.workspaceWidth + 8, Math.min(Settings.workspaceMaxWidth, root.width * (root.laptop ? 0.36 : 0.8)))
+        Behavior on height {
+            NumberAnimation { duration: Settings.animationDuration; easing.type: Easing.OutCubic }
+        }
+        Behavior on radius {
+            NumberAnimation { duration: Settings.animationDuration; easing.type: Easing.OutCubic }
+        }
+        Behavior on color {
+            ColorAnimation { duration: Settings.fastAnimationDuration }
         }
 
-        Loader {
-            id: status
-            anchors.left: parent.left
-            anchors.leftMargin: Settings.islandPadding
-            anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(0, (island.width - workspaces.width) / 2 - Settings.sectionGap - Settings.islandPadding)
-            height: Settings.workspaceHeight
-            clip: true
-            active: root.laptop
-            sourceComponent: LaptopStatus { compact: root.compact }
+        // Prevent clicks inside the island from propagating to the outside catcher
+        MouseArea {
+            anchors.fill: parent
+            visible: root.isModal
+            z: -1
         }
 
-        Loader {
-            id: tray
-            anchors.left: workspaces.right
-            anchors.leftMargin: Settings.sectionGap
-            anchors.verticalCenter: parent.verticalCenter
-            active: root.laptop && Settings.showTray
-            sourceComponent: Tray {
-                maxWidth: Math.max(0, (island.width - workspaces.width) / 2 - Settings.sectionGap - Settings.islandPadding)
+        // === BAR MODE CONTENT ===
+        Item {
+            id: barLayer
+            anchors.fill: parent
+            opacity: root.isBar ? 1 : 0
+            visible: opacity > 0.01
+
+            Behavior on opacity {
+                NumberAnimation { duration: Settings.fastAnimationDuration }
             }
+
+            // Workspaces stay pixel-locked to exact screen horizontal center!
+            Workspaces {
+                id: workspaces
+                x: root.laptop
+                    ? (root.screenCenterX - island.x - width / 2)
+                    : ((island.width - width) / 2)
+                anchors.verticalCenter: parent.verticalCenter
+                outputName: root.screen?.name ?? ""
+                maxWidth: Math.max(Settings.workspaceActiveMinWidth + 16, Math.min(Settings.workspaceMaxWidth, root.width * (root.laptop ? 0.36 : 0.85)))
+            }
+
+            // Left side (Clock, Battery) anchored directly left of workspaces
+            Loader {
+                id: leftLoader
+                active: root.laptop
+                anchors.right: workspaces.left
+                anchors.rightMargin: Settings.sectionGap
+                anchors.verticalCenter: parent.verticalCenter
+                sourceComponent: LeftModules {}
+            }
+
+            // Right side (Sound, Mic, Brightness, Tray drawer) anchored directly right of workspaces
+            Loader {
+                id: rightLoader
+                active: root.laptop
+                anchors.left: workspaces.right
+                anchors.leftMargin: Settings.sectionGap
+                anchors.verticalCenter: parent.verticalCenter
+                sourceComponent: RightModules {}
+            }
+        }
+
+        // === APP LAUNCHER MODE ===
+        Loader {
+            id: launcherLoader
+            anchors.fill: parent
+            active: root.activeMode === "launcher"
+            sourceComponent: AppLauncher {}
+        }
+
+        // === NOTIFICATION TOAST MODE ===
+        Loader {
+            id: toastLoader
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            active: root.activeMode === "toast" && Notifications.activeToast !== null
+            sourceComponent: NotificationToast {}
+        }
+
+        // === NOTIFICATION HISTORY MODE ===
+        Loader {
+            id: historyLoader
+            anchors.fill: parent
+            active: root.activeMode === "notifications"
+            sourceComponent: NotificationHistory {}
+        }
+
+        // === POWER MENU MODE ===
+        Loader {
+            id: powerLoader
+            anchors.fill: parent
+            active: root.activeMode === "power"
+            sourceComponent: PowerMenu {}
         }
     }
 }

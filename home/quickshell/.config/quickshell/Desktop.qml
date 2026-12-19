@@ -9,7 +9,10 @@ import Quickshell.Services.UPower
 Singleton {
     id: root
 
+    // Clock
     readonly property date date: clock.date
+
+    // Audio (PipeWire)
     readonly property PwNode sink: Pipewire.defaultAudioSink
     readonly property PwNode source: Pipewire.defaultAudioSource
     readonly property bool audioReady: !!sink?.ready && !!sink?.audio
@@ -18,52 +21,173 @@ Singleton {
     readonly property bool muted: audioReady && sink.audio.muted
     readonly property bool micMuted: micReady && source.audio.muted
 
+    readonly property string audioDeviceHint: {
+        if (!audioReady)
+            return "";
+        const props = sink.properties ?? ({});
+        return [
+            props["device.icon-name"] ?? "",
+            props["device.form-factor"] ?? "",
+            props["device.bus"] ?? "",
+            sink.name ?? "",
+            sink.description ?? "",
+            sink.nickname ?? ""
+        ].join(" ").toLowerCase();
+    }
+
+    readonly property string audioIcon: {
+        if (!audioReady || muted)
+            return "󰝟";
+        const hint = audioDeviceHint;
+        if (hint.includes("headset") || hint.includes("hands-free") || hint.includes("handsfree"))
+            return "󰋎";
+        if (hint.includes("headphone") || hint.includes("earphone") || hint.includes("buds") || hint.includes("airpod"))
+            return "󰋋";
+        if (hint.includes("bluez") || hint.includes("bluetooth"))
+            return "󰂯";
+        if (volume > 60)
+            return "󰕾";
+        if (volume > 20)
+            return "󰖀";
+        if (volume > 0)
+            return "󰕿";
+        return "󰝟";
+    }
+
+    readonly property string micIcon: micMuted ? "󰍭" : "󰍬"
+
+    // Temporary OSD expansion flags (ignoring initial startup bindings)
+    property bool _startupSettled: false
+    property int _lastVolume: -1
+    property bool _lastMuted: false
+    property bool volumeOsdActive: false
+
+    Timer {
+        interval: 800
+        running: true
+        onTriggered: {
+            root._lastVolume = root.volume;
+            root._lastMuted = root.muted;
+            root._lastBrightness = root.brightness;
+            root._startupSettled = true;
+        }
+    }
+
+    onVolumeChanged: {
+        if (!audioReady || !_startupSettled)
+            return;
+        if (volume !== _lastVolume) {
+            _lastVolume = volume;
+            volumeOsdActive = true;
+            volumeOsdTimer.restart();
+        }
+    }
+
+    onMutedChanged: {
+        if (!audioReady || !_startupSettled)
+            return;
+        if (muted !== _lastMuted) {
+            _lastMuted = muted;
+            volumeOsdActive = true;
+            volumeOsdTimer.restart();
+        }
+    }
+
+    Timer {
+        id: volumeOsdTimer
+        interval: Settings.osdHoldMs
+        onTriggered: root.volumeOsdActive = false
+    }
+
+    // Battery (UPower)
     readonly property UPowerDevice battery: UPower.devices.values.find(d => d.isLaptopBattery && d.isPresent) ?? UPower.displayDevice
     readonly property bool batteryPresent: !!battery?.ready && battery.isPresent
     readonly property int batteryPercent: batteryPresent ? Math.round(battery.percentage * 100) : 0
-    readonly property bool charging: batteryPresent && battery.state === UPowerDeviceState.Charging
     readonly property bool onBattery: UPower.onBattery
-    readonly property bool batteryCritical: batteryPresent && onBattery && batteryPercent <= Settings.criticalBattery
+    readonly property bool charging: batteryPresent && battery.state === UPowerDeviceState.Charging
+    readonly property bool pluggedFull: batteryPresent && !onBattery && !charging
+    readonly property bool discharging: batteryPresent && onBattery && !charging
+    readonly property bool batteryCritical: discharging && batteryPercent <= Settings.criticalBattery
+
     readonly property string batteryIcon: {
-        if (!onBattery)
-            return charging ? "" : "";
-        const icons = ["", "", "", "", ""];
-        return icons[Math.min(4, Math.floor(batteryPercent / 21))];
+        if (charging)
+            return "󰂄";
+        if (pluggedFull)
+            return "";
+        const icons = ["󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"];
+        return icons[Math.max(0, Math.min(9, Math.floor(batteryPercent / 10)))];
     }
+
     readonly property string batteryTooltip: {
         if (!batteryPresent)
             return "Battery unavailable";
-        const state = charging ? "Charging" : onBattery ? "On battery" : "Plugged in";
+        const state = charging ? "Charging" : discharging ? "On battery" : "Plugged in (Full)";
         const seconds = charging ? battery.timeToFull : battery.timeToEmpty;
         let result = state + " · " + batteryPercent + "%";
         if (seconds > 0)
             result += "\n" + duration(seconds) + (charging ? " until full" : " remaining");
         if (battery.healthSupported)
-            result += "\nBattery health · " + Math.round(battery.healthPercentage * 100) + "%";
+            result += "\nHealth · " + Math.round(battery.healthPercentage * 100) + "%";
         return result;
     }
 
-    // Discover once, then read sysfs without spawning polling processes.
+    // Backlight (sysfs via FileView + brightnessctl)
     property string backlightDevice: ""
     property int pendingBrightness: 0
+    property bool _brightnessInitialized: false
+    property int _lastBrightness: -1
+    property bool brightnessOsdActive: false
+
     readonly property bool brightnessReady: backlightDevice !== "" && brightnessFile.loaded && maxBrightnessFile.loaded
     readonly property int brightness: {
         if (!brightnessReady)
             return 0;
         const maximum = Number(maxBrightnessFile.text().trim());
-        return maximum > 0 ? Math.round(Number(brightnessFile.text().trim()) * 100 / maximum) : 0;
+        return maximum > 0 ? Math.max(0, Math.min(100, Math.round(Number(brightnessFile.text().trim()) * 100 / maximum))) : 0;
+    }
+
+    readonly property string brightnessIcon: {
+        if (brightness <= 25)
+            return "󰃞";
+        if (brightness <= 65)
+            return "󰃟";
+        return "󰃠";
+    }
+
+    onBrightnessChanged: {
+        if (!brightnessReady || !_startupSettled)
+            return;
+        if (brightness !== _lastBrightness) {
+            _lastBrightness = brightness;
+            brightnessOsdActive = true;
+            brightnessOsdTimer.restart();
+        }
+    }
+
+    Timer {
+        id: brightnessOsdTimer
+        interval: Settings.osdHoldMs
+        onTriggered: root.brightnessOsdActive = false
     }
 
     function duration(seconds: real): string {
         const minutes = Math.floor(seconds / 60);
         const hours = Math.floor(minutes / 60);
-        return hours > 0 ? hours + "h " + minutes % 60 + "m" : minutes + "m";
+        return hours > 0 ? hours + "h " + (minutes % 60) + "m" : minutes + "m";
     }
 
     function adjustVolume(steps: int): void {
         if (!audioReady)
             return;
         sink.audio.volume = Math.max(0, Math.min(1, sink.audio.volume + steps * Settings.volumeStep / 100));
+    }
+
+    function setVolumePercent(percent: real): void {
+        if (!audioReady)
+            return;
+        sink.audio.volume = Math.max(0, Math.min(1, percent / 100));
+        if (sink.audio.muted && percent > 0)
+            sink.audio.muted = false;
     }
 
     function toggleMute(microphone: bool): void {
@@ -79,9 +203,16 @@ Singleton {
         brightnessDebounce.restart();
     }
 
+    function setBrightnessPercent(percent: int): void {
+        if (!brightnessReady)
+            return;
+        const clamped = Math.max(1, Math.min(100, Math.round(percent)));
+        brightnessSetter.exec(["brightnessctl", "--device=" + root.backlightDevice, "set", clamped + "%"]);
+    }
+
     SystemClock {
         id: clock
-        precision: SystemClock.Minutes
+        precision: ShellState.locked ? SystemClock.Seconds : SystemClock.Minutes
     }
 
     PwObjectTracker {
@@ -90,7 +221,7 @@ Singleton {
 
     Process {
         command: ["brightnessctl", "--class=backlight", "--machine-readable"]
-        running: Settings.showBrightness
+        running: true
         stdout: StdioCollector {
             onStreamFinished: {
                 const fields = text.trim().split(",");
@@ -102,7 +233,7 @@ Singleton {
 
     FileView {
         id: brightnessFile
-        path: root.backlightDevice ? "/sys/class/backlight/" + root.backlightDevice + "/brightness" : ""
+        path: root.backlightDevice ? "/sys/class/backlight/" + root.backlightDevice + "/actual_brightness" : ""
         printErrors: false
     }
 
@@ -113,7 +244,7 @@ Singleton {
     }
 
     Timer {
-        interval: 2500
+        interval: 300
         repeat: true
         running: root.backlightDevice !== ""
         onTriggered: brightnessFile.reload()
@@ -121,7 +252,7 @@ Singleton {
 
     Timer {
         id: brightnessDebounce
-        interval: 50
+        interval: 45
         onTriggered: {
             if (brightnessSetter.running) {
                 restart();

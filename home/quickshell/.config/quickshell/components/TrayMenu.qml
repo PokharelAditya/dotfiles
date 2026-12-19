@@ -44,14 +44,16 @@ PopupWindow {
 
     function moveSelection(direction: int): void {
         const entries = opener.children.values;
+        if (!entries.length)
+            return;
         for (let i = 1; i <= entries.length; i++) {
             const next = (selectedIndex + direction * i + entries.length) % entries.length;
             if (!entries[next].isSeparator && entries[next].enabled) {
                 selectedIndex = next;
                 const item = items.itemAt(next);
-                if (item.y < list.contentY)
+                if (item && item.y < list.contentY)
                     list.contentY = item.y;
-                else if (item.y + item.height > list.contentY + list.height)
+                else if (item && item.y + item.height > list.contentY + list.height)
                     list.contentY = item.y + item.height - list.height;
                 return;
             }
@@ -61,11 +63,11 @@ PopupWindow {
     visible: false
     grabFocus: true
     color: Theme.transparent
-    implicitWidth: 300
-    implicitHeight: Math.min(520, content.implicitHeight + 16)
+    implicitWidth: 280
+    implicitHeight: Math.min(500, content.implicitHeight + 16)
     anchor.edges: Edges.Bottom
     anchor.gravity: Edges.Bottom
-    anchor.margins.top: 10
+    anchor.margins.top: 8
 
     onVisibleChanged: {
         if (!visible) {
@@ -127,7 +129,7 @@ PopupWindow {
                         required property QsMenuEntry modelData
                         required property int index
                         width: content.width
-                        height: modelData.isSeparator ? 9 : 34
+                        height: modelData.isSeparator ? 9 : 32
                         radius: 8
                         color: index === root.selectedIndex && !modelData.isSeparator ? Theme.hover : Theme.transparent
                         opacity: modelData.enabled || modelData.isSeparator ? 1 : Theme.disabledOpacity
@@ -146,6 +148,7 @@ PopupWindow {
                             anchors.verticalCenter: parent.verticalCenter
                             text: entryItem.modelData.checkState === Qt.Checked ? (entryItem.modelData.buttonType === QsMenuButtonType.RadioButton ? "●" : "✓") : entryItem.modelData.checkState === Qt.PartiallyChecked ? "−" : ""
                             color: Theme.accent
+                            font.family: Theme.fontFamily
                             font.pixelSize: Settings.fontSize
                         }
 
@@ -159,8 +162,8 @@ PopupWindow {
 
                         Text {
                             visible: !entryItem.modelData.isSeparator
-                            x: 34
-                            width: parent.width - 58
+                            x: 32
+                            width: parent.width - 54
                             anchors.verticalCenter: parent.verticalCenter
                             text: entryItem.modelData.text.replace(/&/g, "")
                             textFormat: Text.PlainText
@@ -177,7 +180,8 @@ PopupWindow {
                             anchors.verticalCenter: parent.verticalCenter
                             text: "›"
                             color: Theme.muted
-                            font.pixelSize: 18
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 16
                         }
 
                         MouseArea {

@@ -1,3 +1,5 @@
 singleton Theme 1.0 Theme.qml
 singleton Settings 1.0 Settings.qml
+singleton ShellState 1.0 ShellState.qml
 singleton Desktop 1.0 Desktop.qml
+singleton Notifications 1.0 Notifications.qml

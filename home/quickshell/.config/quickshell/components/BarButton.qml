@@ -11,6 +11,7 @@ Rectangle {
     property string tooltip: ""
     property color foreground: Theme.foreground
     property color iconColor: Theme.muted
+    property int horizontalPadding: 7
     property bool interactive: true
     property bool scrollable: false
     property real wheelRemainder: 0
@@ -19,8 +20,8 @@ Rectangle {
     signal clicked(int button)
     signal scrolled(int steps)
 
-    implicitWidth: content.implicitWidth + 14
-    implicitHeight: Settings.workspaceHeight
+    implicitWidth: content.implicitWidth + horizontalPadding * 2
+    implicitHeight: Settings.workspaceHeight + 4
     radius: height / 2
     color: mouse.pressed ? Theme.pressed : hovered ? Theme.hover : Theme.transparent
     scale: mouse.pressed ? Theme.pressedScale : 1
@@ -35,7 +36,7 @@ Rectangle {
     Row {
         id: content
         anchors.centerIn: parent
-        spacing: 7
+        spacing: (root.icon !== "" && root.text !== "") ? 5 : 0
 
         Text {
             visible: root.icon !== ""
@@ -43,8 +44,8 @@ Rectangle {
             color: root.iconColor
             font.family: Theme.iconFont
             font.pixelSize: Settings.iconSize
-            width: visible ? 18 : 0
-            height: content.height
+            width: visible ? 17 : 0
+            height: 18
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }

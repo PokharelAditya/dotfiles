@@ -1,89 +1,67 @@
-# Island · version 1
+# Dynamic Island Shell (Quickshell 0.3.2)
 
-A self-contained Quickshell 0.3.2 bar for Hyprland. No Caelestia installation,
-plugins, downloaded fonts, or generated theme integration is required.
+Self-contained Quickshell setup for Hyprland (Lua mode) with a slim dynamic
+island bar, app launcher, notifications + history, power menu, and glass lock screen.
 
-- **eDP-1 / eDP-2:** clock, battery, backlight, output volume and microphone on
-  the left; workspaces at the exact screen centre; system tray on their right.
-- **Other outputs:** a compact workspace-only island, including new monitors.
-- Workspaces are local to their monitor, sorted numerically, followed by special
-  workspaces with their original icon/name. Only existing workspaces are shown,
-  matching `configLaptop` and `modules.json` (`persistent-workspaces: {"*": 0}`).
-- 69% translucent capsule using the current Kitty olive palette, with a subtle
-  border, animated active indicator, occupancy marks, urgent states and tooltips.
-- Tray menus, submenus and tooltips use the same local palette. App-provided tray
-  artwork retains its original colours.
+## Layout
 
-## Run
+- **Laptop display (`eDP-1` / `eDP-2`):**
+  - **Center (always screen-centered):** Waybar-inspired widening pill workspaces
+    (strictly one active workspace across all monitors; only the focused monitor
+    highlights an active workspace).
+  - **Left of workspaces:** Clock (12-hour format; expands inline on hover to show
+    weekday and date; click opens Notification History) and Battery (discharging:
+    level icon + `%`; charging: charging icon only; full/plugged: plug icon only;
+    click opens Power Menu).
+  - **Right of workspaces:** Sound icon (detects speaker level, muted, headphones,
+    headset, bluetooth; expands slider + `%` on volume change or hover), Mic icon
+    (on/off only, click toggles mute), Brightness icon (expands slider + `%` on
+    change or hover), and Tray toggle icon (expands system tray + quick shell
+    actions on hover).
+  - The bar hugs its content tightly with no wasted empty space and expands/shrinks
+    independently to the left or right while keeping workspaces locked to the exact
+    horizontal center of the screen.
+- **External displays:** Compact centered workspace-only pill.
 
-```sh
-quickshell --no-duplicate --daemonize
-```
+## Dynamic Island Modes
 
-For a manual session switch, stop the running Waybar with `pkill -x waybar`, then
-run the command above. This configuration never kills another bar automatically.
+- **App Launcher:** Expands top-centered with a search bar at the top and three
+  tabs: **All Apps**, **Kitties** (open Kitty terminals), and **Open Apps**
+  (all other open windows). Navigate with `Up`/`Down`, switch tabs with `Tab`,
+  `Enter` to launch/focus, `Esc` or click outside to close.
+- **Notifications & History:** Incoming notifications morph the island into a
+  notification banner (pauses countdown on hover, supports actions and dismiss).
+  Notification History lists past notifications with DND toggle and Clear All.
+  *(Stop `dunst` so Quickshell can claim `org.freedesktop.Notifications`:
+  `systemctl --user disable --now dunst.service`.)*
+- **Power Menu:** Lock, Logout (`hyprshutdown`), Hibernate, Reboot, Poweroff
+  (`Left`/`Right` or `1`–`5`, `Enter`, `Esc`).
+- **Glass Lock Screen:** `WlSessionLock` + PAM (`hyprlock` config) translucent
+  glass lock screen using Hyprland's `session_lock_xray` + `session_lock_blur`.
 
-Hyprland autostart and bar keybindings have **not** been edited, so the current
-login setup still starts Waybar. To switch back in this session:
+## Files
 
-```sh
-quickshell kill --path ~/.config/quickshell
-waybar -s ~/.config/waybar/themes/ml4w/black/style.css -c ~/.config/waybar/themes/ml4w/configLaptop
-```
+- `Theme.qml`: Single source of truth for all colors, opacities (0.69 matching
+  Kitty), and fonts (`Cantarell` for UI, `Symbols Nerd Font` for icons).
+- `Settings.qml`: Dimensions, outputs, timings, formats, and commands.
+- `ShellState.qml`: Dynamic island mode & lock screen state.
+- `Desktop.qml`: Clock, PipeWire audio/mic + device detection, UPower battery,
+  and sysfs backlight.
+- `Notifications.qml`: Native `NotificationServer` + history store.
+- `components/`: `Island.qml`, `Workspaces.qml`, `LeftModules.qml`,
+  `RightModules.qml`, `ExpandableSlot.qml`, `Tray.qml`, `TrayMenu.qml`,
+  `AppLauncher.qml`, `NotificationToast.qml`, `NotificationHistory.qml`,
+  `PowerMenu.qml`, `LockScreen.qml`, `BarButton.qml`, `Hint.qml`.
 
-## Configure
-
-- `Theme.qml`: every shell colour and opacity, plus font families. All other QML
-  components refer to these roles. Edit this file for future theming; it is not
-  overwritten by Matugen. Initial values were read from Kitty, not linked to it.
-- `Settings.qml`: outputs, module visibility, dimensions, clock format, scroll
-  increments and mixer command. Set animation durations to `0` to disable motion.
-- `components/`: independent layout, workspace, status, tray and popup components.
-- `Desktop.qml`: minute clock, native PipeWire / UPower bindings, and backlight.
-
-Changes reload automatically. Blur is requested through Quickshell's background
-effect protocol; compositor support determines whether it is applied. Alpha
-transparency works independently, without editing Hyprland layer rules.
-
-## Controls
-
-| Area | Action |
-| --- | --- |
-| Workspace | Click to focus; special workspace click toggles it |
-| Workspace | Scroll up: `r-1`; scroll down: `r+1`, on that monitor |
-| Clock | Click to switch time/date; hover for the full date |
-| Brightness | Scroll ±5%, minimum one hardware brightness unit |
-| Output audio | Scroll ±1%, capped at 100%; click opens pavucontrol |
-| Output audio | Right or middle click toggles output mute |
-| Microphone | Click toggles microphone mute |
-| Tray | Left: activate; right: menu; middle: secondary action; scroll forwarded |
-| Tray menu | Click submenu to enter; back header or Left to return |
-| Tray menu | Up/Down to select, Enter to activate, Escape closes |
-
-The clock's old Waybar action referred to an unavailable Flatpak calendar, so v1
-uses an inline date toggle. At narrow laptop resolutions brightness and volume
-percentages collapse to icons; their values remain available in tooltips. The
-tray can scroll horizontally if it exceeds the available space.
-
-IPC commands, available for future keybindings without changing any now:
+## IPC Commands
 
 ```sh
-quickshell ipc --path ~/.config/quickshell call island toggle
-quickshell ipc --path ~/.config/quickshell call island reload
-quickshell ipc --path ~/.config/quickshell call island status
+quickshell ipc call island launcher       # Toggle App Launcher
+quickshell ipc call island notifications  # Toggle Notification History
+quickshell ipc call island power          # Toggle Power Menu
+quickshell ipc call island lock           # Lock screen
+quickshell ipc call island close          # Return to bar mode
+quickshell ipc call island toggle         # Hide/show bar
+quickshell ipc call island reload         # Reload shell
+quickshell ipc call island status         # JSON status
 ```
-
-## References
-
-Written for this setup, using these projects as implementation references:
-
-- [Caelestia bar](https://github.com/caelestia-dots/shell/tree/main/modules/bar):
-  modular structure, reactive per-monitor workspace models, animated active
-  selection, and filtering passive tray items.
-- [Caelestia workspaces](https://github.com/caelestia-dots/shell/tree/main/modules/bar/components/workspaces):
-  monitor-local state and distinct handling of special workspaces.
-- [Quickshell 0.3.2 documentation](https://quickshell.org/docs/v0.3.2/):
-  layer surfaces, pointer masks, PipeWire tracking, UPower, and DBus menus.
-
-No upstream shell code or assets are vendored. Notifications, launchers, locking,
-wallpapers and other services remain handled by the existing desktop applications.

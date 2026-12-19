@@ -58,3 +58,11 @@ hl.config({
 		},
 	},
 })
+
+hl.layer_rule({
+	name = "quickshell-island-blur",
+	match = { namespace = "^quickshell-island$" },
+	blur = true,
+	blur_popups = true,
+	ignore_alpha = 0.05,
+})

@@ -13,13 +13,13 @@ PopupWindow {
 
     visible: false
     color: Theme.transparent
-    implicitWidth: Math.min(380, label.implicitWidth + 24)
-    implicitHeight: label.implicitHeight + 20
+    implicitWidth: Math.min(340, label.implicitWidth + 24)
+    implicitHeight: label.implicitHeight + 18
 
     anchor.item: target
     anchor.edges: Edges.Bottom
     anchor.gravity: Edges.Bottom
-    anchor.margins.top: 10
+    anchor.margins.top: 8
 
     onShownChanged: {
         if (!shown)
@@ -42,14 +42,14 @@ PopupWindow {
         Text {
             id: label
             x: 12
-            y: 10
+            y: 9
             width: root.width - 24
             text: root.text
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
             color: Theme.foreground
             font.family: Theme.fontFamily
-            font.pixelSize: Settings.fontSize
+            font.pixelSize: Settings.smallFontSize + 1
         }
     }
 }
