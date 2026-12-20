@@ -4,10 +4,12 @@ import QtQuick
 import ".."
 
 // Expanded Weather Box (Open-Meteo current + hourly + 5-day forecast + city picker)
+// Uses dynamic desiredHeight so bottom padding below weekdays always matches top/sides cleanly!
 FocusScope {
     id: root
 
     property bool editingCity: false
+    readonly property real desiredHeight: Math.ceil(mainCol.implicitHeight + 32)
 
     Component.onCompleted: forceActiveFocus()
     Keys.onEscapePressed: {
@@ -28,11 +30,16 @@ FocusScope {
     }
 
     Column {
-        anchors.fill: parent
-        anchors.margins: 16
+        id: mainCol
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.leftMargin: 16
+        anchors.rightMargin: 16
+        anchors.topMargin: 16
         spacing: 12
 
-        // Header: Location + City Search + Refresh
+        // Header: Location + City Search + Refresh + Close
         Item {
             width: parent.width
             height: 30
@@ -122,6 +129,13 @@ FocusScope {
                     Text { anchors.centerIn: parent; text: "󰑐"; color: WeatherService.loading ? Theme.accent : Theme.muted; font.family: Theme.iconFont; font.pixelSize: 14 }
                     MouseArea { id: refM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: WeatherService.refresh() }
                 }
+
+                Rectangle {
+                    width: 28; height: 28; radius: 14
+                    color: clsM.containsMouse ? Theme.hover : Theme.chipSurface
+                    Text { anchors.centerIn: parent; text: "󰅖"; color: Theme.muted; font.family: Theme.iconFont; font.pixelSize: 13 }
+                    MouseArea { id: clsM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.closeOverlay() }
+                }
             }
         }
 
@@ -199,10 +213,11 @@ FocusScope {
             }
         }
 
-        // Hourly strip
+        // Hourly strip (hidden cleanly if empty)
         Flickable {
+            visible: WeatherService.hourly.length > 0
             width: parent.width
-            height: 74
+            height: 70
             contentWidth: hourlyRow.implicitWidth
             clip: true
             flickableDirection: Flickable.HorizontalFlick
@@ -255,8 +270,9 @@ FocusScope {
             }
         }
 
-        // 5-Day Forecast
+        // 5-Day Forecast (exact height, no excess blank space underneath!)
         Column {
+            visible: WeatherService.daily.length > 0
             width: parent.width
             spacing: 5
 

@@ -6,8 +6,9 @@ import Quickshell.Services.SystemTray
 import ".."
 
 // Right side of workspaces (visual order left -> right:
-// [Rec indicator if recording] | Sound [expandable] | Mic | Brightness [expandable] |
-// ASUS Power Profile [icon only] | Battery | Divider | Tray hover drawer)
+// [Rec indicator if recording] | Sound icon | Mic icon | ASUS Power Profile |
+// Battery | Divider | Tray hover drawer | Control Center Settings icon)
+// Note: Brightness lives inside Control Center & triggers a sleek focus pill when adjusted!
 Row {
     id: root
 
@@ -86,147 +87,31 @@ Row {
 
         Hint {
             target: recPill
-            text: "Recording " + CaptureService.recordTargetLabel + "\nClick to stop & save"
+            text: "Recording · " + CaptureService.recordTargetLabel
             shown: recMouse.containsMouse && !recMouse.pressed
         }
     }
 
-    // 1. Sound icon + expandable slider/percentage on hover or volume change
-    Rectangle {
-        id: volumeBox
-        readonly property bool expanded: Desktop.volumeOsdActive || volHover.hovered || volSliderMouse.pressed
-
-        implicitWidth: volRow.implicitWidth + 10
-        implicitHeight: root.height
-        radius: height / 2
-        color: expanded ? Theme.hover : Theme.transparent
-
-        Behavior on color {
-            ColorAnimation { duration: Settings.fastAnimationDuration }
+    // 1. Sound Icon (Headphones/BT Headphones or Speakers, with distinct muted cut icons;
+    // Left-click opens audio mixer, Right-click toggles mute, Scroll adjusts volume & triggers focus pill!)
+    BarButton {
+        id: volumeBtn
+        icon: Desktop.audioIcon
+        iconColor: (!Desktop.audioReady || Desktop.muted || Desktop.volume === 0)
+            ? Theme.subtle
+            : Desktop.isHeadphones
+                ? Theme.accent
+                : Theme.foreground
+        horizontalPadding: 5
+        scrollable: true
+        tooltip: Desktop.audioDeviceLabel + "\n" + (Desktop.muted ? "Muted" : (Desktop.volume + "%"))
+        onClicked: button => {
+            if (button === Qt.LeftButton)
+                Quickshell.execDetached(Settings.audioMixerCommand);
+            else if (button === Qt.RightButton || button === Qt.MiddleButton)
+                Desktop.toggleMute(false);
         }
-
-        HoverHandler {
-            id: volHover
-        }
-
-        Row {
-            id: volRow
-            anchors.centerIn: parent
-            spacing: 0
-
-            Item {
-                id: volIconTarget
-                width: 24
-                height: root.height
-
-                Text {
-                    anchors.centerIn: parent
-                    text: Desktop.audioIcon
-                    color: Desktop.muted ? Theme.subtle : Theme.foreground
-                    font.family: Theme.iconFont
-                    font.pixelSize: Settings.iconSize
-                }
-
-                MouseArea {
-                    id: volIconMouse
-                    anchors.fill: parent
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-                    cursorShape: Qt.PointingHandCursor
-                    property real wheelRem: 0
-                    onClicked: event => {
-                        if (event.button === Qt.LeftButton)
-                            Quickshell.execDetached(Settings.audioMixerCommand);
-                        else
-                            Desktop.toggleMute(false);
-                    }
-                    onWheel: event => {
-                        wheelRem += event.angleDelta.y / 120;
-                        const steps = Math.trunc(wheelRem);
-                        if (steps !== 0) {
-                            wheelRem -= steps;
-                            Desktop.adjustVolume(steps);
-                        }
-                        event.accepted = true;
-                    }
-                }
-            }
-
-            ExpandableSlot {
-                expanded: volumeBox.expanded
-                contentWidth: volDetail.implicitWidth
-
-                Row {
-                    id: volDetail
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 7
-
-                    Item { width: 2; height: 1 }
-
-                    Item {
-                        id: volTrack
-                        width: 64
-                        height: root.height
-
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width
-                            height: 4
-                            radius: 2
-                            color: Theme.sliderTrack
-
-                            Rectangle {
-                                width: parent.width * Math.max(0, Math.min(1, Desktop.muted ? 0 : Desktop.volume / 100))
-                                height: parent.height
-                                radius: 2
-                                color: Desktop.muted ? Theme.subtle : Theme.sliderFill
-
-                                Behavior on width {
-                                    NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
-                                }
-                            }
-                        }
-
-                        MouseArea {
-                            id: volSliderMouse
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            property real wheelRem: 0
-                            function apply(xPos: real): void {
-                                Desktop.setVolumePercent(Math.max(0, Math.min(100, xPos / volTrack.width * 100)));
-                            }
-                            onPressed: event => apply(event.x)
-                            onPositionChanged: event => {
-                                if (pressed)
-                                    apply(event.x);
-                            }
-                            onWheel: event => {
-                                wheelRem += event.angleDelta.y / 120;
-                                const steps = Math.trunc(wheelRem);
-                                if (steps !== 0) {
-                                    wheelRem -= steps;
-                                    Desktop.adjustVolume(steps);
-                                }
-                                event.accepted = true;
-                            }
-                        }
-                    }
-
-                    Text {
-                        text: Desktop.muted ? "Mute" : Desktop.volume + "%"
-                        textFormat: Text.PlainText
-                        color: Desktop.muted ? Theme.subtle : Theme.foreground
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Settings.smallFontSize + 1
-                        font.weight: Font.Medium
-                        width: 34
-                        horizontalAlignment: Text.AlignRight
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Item { width: 2; height: 1 }
-                }
-            }
-        }
+        onScrolled: steps => Desktop.adjustVolume(steps)
     }
 
     // 2. Mic icon ONLY (on/off)
@@ -235,143 +120,14 @@ Row {
         icon: Desktop.micIcon
         iconColor: Desktop.micMuted ? Theme.subtle : Theme.foreground
         horizontalPadding: 5
-        tooltip: (Desktop.source?.description || "Microphone") + "\n" + (Desktop.micMuted ? "Muted" : "Active") + " · click to toggle"
+        tooltip: (Desktop.source?.description || "Microphone") + "\n" + (Desktop.micMuted ? "Muted" : "Active")
         onClicked: button => {
             if (button === Qt.LeftButton || button === Qt.RightButton)
                 Desktop.toggleMute(true);
         }
     }
 
-    // 3. Brightness icon + expandable slider/percentage on hover or change
-    Rectangle {
-        id: brightBox
-        visible: Desktop.brightnessReady
-        readonly property bool expanded: Desktop.brightnessOsdActive || brightHover.hovered || brightSliderMouse.pressed
-
-        implicitWidth: brightRow.implicitWidth + 10
-        implicitHeight: root.height
-        radius: height / 2
-        color: expanded ? Theme.hover : Theme.transparent
-
-        Behavior on color {
-            ColorAnimation { duration: Settings.fastAnimationDuration }
-        }
-
-        HoverHandler {
-            id: brightHover
-        }
-
-        Row {
-            id: brightRow
-            anchors.centerIn: parent
-            spacing: 0
-
-            Item {
-                width: 24
-                height: root.height
-
-                Text {
-                    anchors.centerIn: parent
-                    text: Desktop.brightnessIcon
-                    color: Theme.foreground
-                    font.family: Theme.iconFont
-                    font.pixelSize: Settings.iconSize
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    property real wheelRem: 0
-                    onWheel: event => {
-                        wheelRem += event.angleDelta.y / 120;
-                        const steps = Math.trunc(wheelRem);
-                        if (steps !== 0) {
-                            wheelRem -= steps;
-                            Desktop.adjustBrightness(steps);
-                        }
-                        event.accepted = true;
-                    }
-                }
-            }
-
-            ExpandableSlot {
-                expanded: brightBox.expanded
-                contentWidth: brightDetail.implicitWidth
-
-                Row {
-                    id: brightDetail
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 7
-
-                    Item { width: 2; height: 1 }
-
-                    Item {
-                        id: brightTrack
-                        width: 64
-                        height: root.height
-
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width
-                            height: 4
-                            radius: 2
-                            color: Theme.sliderTrack
-
-                            Rectangle {
-                                width: parent.width * Math.max(0, Math.min(1, Desktop.brightness / 100))
-                                height: parent.height
-                                radius: 2
-                                color: Theme.sliderFill
-
-                                Behavior on width {
-                                    NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
-                                }
-                            }
-                        }
-
-                        MouseArea {
-                            id: brightSliderMouse
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            property real wheelRem: 0
-                            function apply(xPos: real): void {
-                                Desktop.setBrightnessPercent(Math.max(1, Math.min(100, Math.round(xPos / brightTrack.width * 100))));
-                            }
-                            onPressed: event => apply(event.x)
-                            onPositionChanged: event => {
-                                if (pressed)
-                                    apply(event.x);
-                            }
-                            onWheel: event => {
-                                wheelRem += event.angleDelta.y / 120;
-                                const steps = Math.trunc(wheelRem);
-                                if (steps !== 0) {
-                                    wheelRem -= steps;
-                                    Desktop.adjustBrightness(steps);
-                                }
-                                event.accepted = true;
-                            }
-                        }
-                    }
-
-                    Text {
-                        text: Desktop.brightness + "%"
-                        textFormat: Text.PlainText
-                        color: Theme.foreground
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Settings.smallFontSize + 1
-                        font.weight: Font.Medium
-                        width: 34
-                        horizontalAlignment: Text.AlignRight
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Item { width: 2; height: 1 }
-                }
-            }
-        }
-    }
-
-    // 4. ASUS Power Profile icon ONLY (via asusd.service D-Bus, click to cycle)
+    // 3. ASUS Power Profile icon ONLY (via asusd.service D-Bus, click to cycle)
     BarButton {
         visible: ProfileService.available
         icon: ProfileService.icon
@@ -381,14 +137,14 @@ Row {
                 ? Theme.tertiary
                 : Theme.accent
         horizontalPadding: 5
-        tooltip: "Power Profile · " + ProfileService.label + "\nClick to switch"
+        tooltip: "Power Profile · " + ProfileService.label
         onClicked: button => {
             if (button === Qt.LeftButton)
                 ProfileService.cycle();
         }
     }
 
-    // 5. Battery (moved right of power profile icon; click opens Power Menu)
+    // 4. Battery (click opens Power Menu)
     BarButton {
         visible: Desktop.batteryPresent
         icon: Desktop.batteryIcon
@@ -399,7 +155,7 @@ Row {
                 ? Theme.accent
                 : Theme.muted
         foreground: Desktop.batteryCritical ? Theme.critical : Theme.foreground
-        tooltip: Desktop.batteryTooltip + "\nClick for Power Menu"
+        tooltip: Desktop.batteryTooltip
         horizontalPadding: Desktop.discharging ? 7 : 5
         onClicked: button => {
             if (button === Qt.LeftButton)
@@ -407,7 +163,7 @@ Row {
         }
     }
 
-    // Subtle divider before Tray Drawer
+    // Subtle divider before Tray + Control Center
     Item {
         width: 7
         height: root.height
@@ -420,10 +176,11 @@ Row {
         }
     }
 
-    // 6. Tray hover icon -> expands system tray icons + quick shell actions on hover!
+    // 5. Clean System Tray hover drawer (ONLY tray icons, zero clutter!)
     Rectangle {
         id: trayDrawer
-        implicitWidth: trayRow.implicitWidth + 8
+        visible: trayWidget.count > 0
+        implicitWidth: trayRow.implicitWidth + 6
         implicitHeight: root.height
         radius: height / 2
         color: root.trayOpen ? Theme.hover : Theme.transparent
@@ -446,9 +203,8 @@ Row {
             anchors.centerIn: parent
             spacing: 0
 
-            // Resting chevron (plus subtle unread notification dot if any!)
             Item {
-                width: 24
+                width: 22
                 height: root.height
 
                 Text {
@@ -468,7 +224,7 @@ Row {
                 }
 
                 Rectangle {
-                    visible: (root.hasAttentionTray || Notifications.unreadCount > 0) && !root.trayOpen
+                    visible: root.hasAttentionTray && !root.trayOpen
                     anchors.top: parent.top
                     anchors.right: parent.right
                     anchors.topMargin: 4
@@ -476,103 +232,58 @@ Row {
                     width: 5
                     height: 5
                     radius: 2.5
-                    color: root.hasAttentionTray ? Theme.warning : Theme.accent
+                    color: Theme.warning
                 }
             }
 
             ExpandableSlot {
                 expanded: root.trayOpen
-                contentWidth: trayContent.implicitWidth
+                contentWidth: trayWidget.implicitWidth + 4
 
-                Row {
-                    id: trayContent
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 2
+                Item {
+                    width: trayWidget.implicitWidth + 4
+                    height: root.height
 
                     Tray {
                         id: trayWidget
+                        anchors.left: parent.left
+                        anchors.leftMargin: 2
                         anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Item {
-                        visible: trayWidget.count > 0
-                        width: 7
-                        height: root.height
-                        Rectangle {
-                            anchors.centerIn: parent
-                            width: 1
-                            height: 12
-                            color: Theme.separator
-                        }
-                    }
-
-                    // Switch Main Bar Monitor (shown when >1 monitor is connected)
-                    BarButton {
-                        visible: Quickshell.screens.length > 1
-                        icon: "󰍹"
-                        iconColor: Theme.muted
-                        horizontalPadding: 5
-                        tooltip: "Main Bar Monitor: " + ShellState.mainMonitorName + "\nClick to move main bar to next monitor"
-                        onClicked: ShellState.cycleMainMonitor()
-                    }
-
-                    BarButton {
-                        icon: "󰄀"
-                        iconColor: CaptureService.recording ? Theme.recording : Theme.muted
-                        horizontalPadding: 5
-                        tooltip: "Screenshot & Screen Recorder"
-                        onClicked: ShellState.openCapture("screenshot")
-                    }
-
-                    BarButton {
-                        icon: "󰅌"
-                        iconColor: Theme.muted
-                        horizontalPadding: 5
-                        tooltip: "Clipboard & Emojis"
-                        onClicked: ShellState.openClipboard("text")
-                    }
-
-                    BarButton {
-                        icon: "󰃬"
-                        iconColor: Theme.muted
-                        horizontalPadding: 5
-                        tooltip: "Calculator"
-                        onClicked: ShellState.openCalculator()
-                    }
-
-                    BarButton {
-                        icon: "󱎫"
-                        iconColor: ScreenTimeService.timerRunning ? Theme.accent : Theme.muted
-                        horizontalPadding: 5
-                        tooltip: "Timer & Screen Time"
-                        onClicked: ShellState.openTimer("timer")
-                    }
-
-                    BarButton {
-                        icon: "󰀻"
-                        iconColor: Theme.muted
-                        horizontalPadding: 5
-                        tooltip: "App Launcher"
-                        onClicked: ShellState.openLauncher("apps")
-                    }
-
-                    BarButton {
-                        icon: Notifications.dnd ? "󰂛" : "󰂚"
-                        iconColor: Notifications.unreadCount > 0 ? Theme.accent : Theme.muted
-                        horizontalPadding: 5
-                        tooltip: "Notifications (" + Notifications.count + ")"
-                        onClicked: ShellState.openNotifications()
-                    }
-
-                    BarButton {
-                        icon: "⏻"
-                        iconColor: Theme.muted
-                        horizontalPadding: 5
-                        tooltip: "Power Menu"
-                        onClicked: ShellState.openPower()
                     }
                 }
             }
+        }
+    }
+
+    // 6. Single Control Center Settings Icon (opens Control Center box panel!)
+    BarButton {
+        id: controlCenterBtn
+        icon: "󰒓"
+        iconColor: ShellState.mode === "controls"
+            ? Theme.accent
+            : CaptureService.recording
+                ? Theme.recording
+                : Theme.muted
+        horizontalPadding: 6
+        tooltip: "Control Center"
+        onClicked: button => {
+            if (button === Qt.RightButton)
+                ShellState.openNotifications();
+            else if (button === Qt.LeftButton)
+                ShellState.openControls();
+        }
+
+        // Subtle unread notification or recording dot
+        Rectangle {
+            visible: Notifications.unreadCount > 0 || CaptureService.recording
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.topMargin: 4
+            anchors.rightMargin: 4
+            width: 5
+            height: 5
+            radius: 2.5
+            color: CaptureService.recording ? Theme.recording : Theme.accent
         }
     }
 }

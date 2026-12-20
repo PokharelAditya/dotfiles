@@ -35,7 +35,7 @@ Rectangle {
 
     readonly property var selectedButton: selectedIndex >= 0 ? buttons.itemAt(selectedIndex) : null
     readonly property var addresses: workspaces.map(w => w.address)
-    property real wheelRemainder: 0
+    property double lastScrollMs: 0
 
     implicitWidth: Math.min(maxWidth, row.implicitWidth + 8)
     implicitHeight: Settings.workspaceHeight + 4
@@ -62,9 +62,14 @@ Rectangle {
         }
     }
 
-    function scroll(steps: int): void {
+    // Strictly 1 step per scroll notch (even with Hyprland input:scroll_factor = 2.0!)
+    function scrollOne(direction: int): void {
+        const now = Date.now();
+        if (now - lastScrollMs < 110)
+            return;
+        lastScrollMs = now;
         focusOutput();
-        const target = "r" + (steps > 0 ? "-" : "+") + Math.abs(steps);
+        const target = direction > 0 ? "r-1" : "r+1";
         if (Hyprland.usingLua)
             Hyprland.dispatch("hl.dsp.focus({ workspace = " + JSON.stringify(target) + " })");
         else
@@ -182,19 +187,17 @@ Rectangle {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.activate(button.modelData)
                         onWheel: event => {
-                            root.wheelRemainder += event.angleDelta.y / 120;
-                            const steps = Math.trunc(root.wheelRemainder);
-                            if (steps !== 0) {
-                                root.wheelRemainder -= steps;
-                                root.scroll(steps);
-                            }
+                            if (event.angleDelta.y > 0)
+                                root.scrollOne(1);
+                            else if (event.angleDelta.y < 0)
+                                root.scrollOne(-1);
                             event.accepted = true;
                         }
                     }
 
                     Hint {
                         target: button
-                        text: (button.special ? "Special · " : "Workspace ") + button.label + " · " + root.outputName
+                        text: (button.special ? "Special · " : "Workspace ") + button.label
                         shown: mouse.containsMouse && !mouse.pressed
                     }
                 }

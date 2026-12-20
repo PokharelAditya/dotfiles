@@ -1,13 +1,22 @@
 #!/usr/bin/env python3
-"""Low-resource telemetry daemon for Quickshell side performance bars.
-Runs ONLY while performance bars are visible; zero subprocesses per tick.
+"""Low-resource telemetry daemon for Quickshell performance bars & detail panel.
+Runs ONLY while performance bars or the performance panel are visible; zero subprocesses per tick.
 MUX-aware: never wakes a suspended NVIDIA dGPU.
 """
 import ctypes
 import glob
 import json
 import os
+import shutil
+import signal
 import time
+
+
+def set_pdeathsig():
+    try:
+        ctypes.CDLL("libc.so.6").prctl(1, signal.SIGTERM)
+    except Exception:
+        pass
 
 
 class NvmlUtil(ctypes.Structure):
@@ -46,8 +55,7 @@ class DgpuReader:
             return False
         try:
             with open(self.drm_power_path, "r") as f:
-                status = f.read().strip().lower()
-                return status == "active"
+                return f.read().strip().lower() == "active"
         except OSError:
             return False
 
@@ -70,34 +78,53 @@ class DgpuReader:
             self.handle = None
             return False
 
+    def _empty(self):
+        return {
+            "available": False,
+            "usage": 0,
+            "temp": 0,
+            "vram": 0,
+            "vramUsedGb": 0.0,
+            "vramTotalGb": 0.0,
+            "freqMhz": 0,
+            "powerW": 0.0,
+        }
+
     def read(self):
         if not self._is_dgpu_awake():
-            return {"available": False, "usage": 0, "temp": 0, "vram": 0}
+            return self._empty()
         if not self._ensure_nvml():
-            return {"available": False, "usage": 0, "temp": 0, "vram": 0}
+            return self._empty()
         try:
             util = NvmlUtil()
             temp = ctypes.c_uint(0)
             mem = NvmlMem()
+            clk = ctypes.c_uint(0)
+            pwr = ctypes.c_uint(0)
             r1 = self.nvml.nvmlDeviceGetUtilizationRates(self.handle, ctypes.byref(util))
             r2 = self.nvml.nvmlDeviceGetTemperature(self.handle, 0, ctypes.byref(temp))
             r3 = self.nvml.nvmlDeviceGetMemoryInfo(self.handle, ctypes.byref(mem))
+            r4 = self.nvml.nvmlDeviceGetClockInfo(self.handle, 0, ctypes.byref(clk))
+            r5 = self.nvml.nvmlDeviceGetPowerUsage(self.handle, ctypes.byref(pwr))
             if r1 != 0 and r2 != 0 and r3 != 0:
-                # Re-init next time if GPU reset/MUX changed
                 self.nvml_inited = False
                 self.handle = None
-                return {"available": False, "usage": 0, "temp": 0, "vram": 0}
+                return self._empty()
             vram_pct = int(round((mem.used / mem.total) * 100)) if (r3 == 0 and mem.total > 0) else 0
             return {
                 "available": True,
                 "usage": int(util.gpu) if r1 == 0 else 0,
                 "temp": int(temp.value) if r2 == 0 else 0,
                 "vram": vram_pct,
+                "vramUsedGb": round(mem.used / (1024 ** 3), 2) if r3 == 0 else 0.0,
+                "vramTotalGb": round(mem.total / (1024 ** 3), 2) if r3 == 0 else 0.0,
+                "freqMhz": int(clk.value) if r4 == 0 else 0,
+                "powerW": round(pwr.value / 1000.0, 1) if r5 == 0 else 0.0,
             }
         except Exception:
             self.nvml_inited = False
             self.handle = None
-            return {"available": False, "usage": 0, "temp": 0, "vram": 0}
+            return self._empty()
 
 
 def find_cpu_temp_path():
@@ -115,6 +142,21 @@ def find_cpu_temp_path():
     for p in preferred:
         if p in found:
             return found[p]
+    return None
+
+
+def find_cpu_power_path():
+    # Prefer direct hwmon power sensor (e.g. amdgpu APU package power on Ryzen laptops)
+    for hw in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
+        try:
+            with open(os.path.join(hw, "name")) as f:
+                name = f.read().strip().lower()
+        except OSError:
+            continue
+        if name in ("amdgpu", "zenpower", "k10temp", "coretemp"):
+            for p in (os.path.join(hw, "power1_average"), os.path.join(hw, "power1_input")):
+                if os.path.isfile(p) and os.access(p, os.R_OK):
+                    return p
     return None
 
 
@@ -160,25 +202,66 @@ def read_cpu_times():
     return idle, total
 
 
-def read_mem_percent():
-    total = avail = 0
+def read_cpu_freq_ghz(freq_paths):
+    vals = []
+    for p in freq_paths:
+        v = read_int(p)
+        if v > 0:
+            vals.append(v)
+    if not vals:
+        return 0.0
+    return round((sum(vals) / len(vals)) / 1_000_000.0, 2)
+
+
+def read_mem_and_swap():
+    info = {}
     with open("/proc/meminfo", "r") as f:
         for line in f:
-            if line.startswith("MemTotal:"):
-                total = int(line.split()[1])
-            elif line.startswith("MemAvailable:"):
-                avail = int(line.split()[1])
-            if total and avail:
-                break
-    if total <= 0:
-        return 0
-    return int(round(((total - avail) / total) * 100))
+            if ":" in line:
+                k, v = line.split(":", 1)
+                if k in ("MemTotal", "MemAvailable", "SwapTotal", "SwapFree"):
+                    info[k] = int(v.strip().split()[0])
+    mem_total = info.get("MemTotal", 0)
+    mem_avail = info.get("MemAvailable", 0)
+    mem_used = max(0, mem_total - mem_avail)
+    mem_pct = int(round((mem_used / mem_total) * 100)) if mem_total > 0 else 0
+
+    swap_total = info.get("SwapTotal", 0)
+    swap_free = info.get("SwapFree", 0)
+    swap_used = max(0, swap_total - swap_free)
+    swap_pct = int(round((swap_used / swap_total) * 100)) if swap_total > 0 else 0
+
+    kib_to_gib = 1024.0 * 1024.0
+    return (
+        mem_pct,
+        round(mem_used / kib_to_gib, 1),
+        round(mem_total / kib_to_gib, 1),
+        swap_pct,
+        round(swap_used / kib_to_gib, 1),
+        round(swap_total / kib_to_gib, 1),
+    )
+
+
+def read_disk_root():
+    try:
+        du = shutil.disk_usage("/")
+        pct = int(round((du.used / du.total) * 100)) if du.total > 0 else 0
+        gib = 1024.0 ** 3
+        return pct, round(du.used / gib, 1), round(du.total / gib, 1)
+    except OSError:
+        return 0, 0.0, 0.0
 
 
 def main():
+    set_pdeathsig()
     cpu_temp_path = find_cpu_temp_path()
+    cpu_power_path = find_cpu_power_path()
     cpu_fan_path, gpu_fan_path = find_fan_paths()
+    freq_paths = sorted(glob.glob("/sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq"))
     dgpu = DgpuReader()
+
+    # Track max fan RPM (ASUS TUF nominal ~5800 RPM) for fan percentage
+    max_fan_rpm = 5800
 
     prev_idle, prev_total = read_cpu_times()
     time.sleep(0.15)
@@ -192,22 +275,49 @@ def main():
 
         raw_temp = read_int(cpu_temp_path)
         cpu_temp = int(round(raw_temp / 1000.0)) if raw_temp > 0 else 0
+        cpu_freq = read_cpu_freq_ghz(freq_paths)
+        raw_pwr = read_int(cpu_power_path)
+        cpu_pwr = round(raw_pwr / 1_000_000.0, 1) if raw_pwr > 0 else 0.0
 
-        mem_pct = read_mem_percent()
+        mem_pct, mem_used, mem_total, swap_pct, swap_used, swap_total = read_mem_and_swap()
+        disk_pct, disk_used, disk_total = read_disk_root()
+
         cpu_rpm = max(0, read_int(cpu_fan_path)) if cpu_fan_path else -1
         gpu_rpm = max(0, read_int(gpu_fan_path)) if gpu_fan_path else -1
+        if cpu_rpm > max_fan_rpm:
+            max_fan_rpm = cpu_rpm
+        if gpu_rpm > max_fan_rpm:
+            max_fan_rpm = gpu_rpm
+        cpu_fan_pct = min(100, int(round((cpu_rpm / max_fan_rpm) * 100))) if cpu_rpm >= 0 else 0
+        gpu_fan_pct = min(100, int(round((gpu_rpm / max_fan_rpm) * 100))) if gpu_rpm >= 0 else 0
 
         gpu = dgpu.read()
         data = {
             "cpuUsage": max(0, min(100, cpu_pct)),
             "cpuTemp": cpu_temp,
+            "cpuFreqGhz": cpu_freq,
+            "cpuPowerW": cpu_pwr,
             "memUsage": max(0, min(100, mem_pct)),
+            "memUsedGb": mem_used,
+            "memTotalGb": mem_total,
+            "swapUsage": max(0, min(100, swap_pct)),
+            "swapUsedGb": swap_used,
+            "swapTotalGb": swap_total,
+            "diskUsage": max(0, min(100, disk_pct)),
+            "diskUsedGb": disk_used,
+            "diskTotalGb": disk_total,
             "cpuFan": cpu_rpm,
+            "cpuFanPct": cpu_fan_pct,
             "gpuFan": gpu_rpm if gpu["available"] else -1,
+            "gpuFanPct": gpu_fan_pct if gpu["available"] else 0,
             "dgpuAvailable": gpu["available"],
             "gpuUsage": gpu["usage"],
             "gpuTemp": gpu["temp"],
             "gpuVram": gpu["vram"],
+            "gpuVramUsedGb": gpu["vramUsedGb"],
+            "gpuVramTotalGb": gpu["vramTotalGb"],
+            "gpuFreqMhz": gpu["freqMhz"],
+            "gpuPowerW": gpu["powerW"],
         }
         print(json.dumps(data), flush=True)
         time.sleep(2.0)

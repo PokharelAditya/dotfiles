@@ -9,20 +9,23 @@ Singleton {
 
     // Active island mode on the main display:
     // "bar" | "launcher" | "notifications" | "power" | "toast" | "capture" |
-    // "clipboard" | "calculator" | "media" | "calendar" | "weather" | "timer"
+    // "clipboard" | "calculator" | "media" | "calendar" | "weather" | "timer" |
+    // "perf" | "controls"
     property string mode: "bar"
-    property string launcherTab: "apps"
+    property string launcherTab: "apps" // "apps" | "windows"
     property string captureTab: "screenshot"
     property string clipboardTab: "text"
     property string timerTab: "timer"
 
     property bool barsVisible: true
-    property bool perfBarsVisible: false
+    property bool perfBarsVisible: true
     property bool locked: false
     property bool trayMenuOpen: false
     property int launcherOpenRevision: 0
     property int clipboardOpenRevision: 0
     property int mediaPulseRevision: 0
+    property int volumeFocusRevision: 0
+    property int brightnessFocusRevision: 0
 
     // Live main bar geometry (for LockScreen morphing + responsive side performance bars!)
     property real barX: 790
@@ -122,8 +125,9 @@ Singleton {
             return;
         if (!barsVisible)
             barsVisible = true;
-        if (tab !== "")
-            launcherTab = tab;
+        const normTab = tab === "terminals" ? "windows" : tab;
+        if (normTab !== "")
+            launcherTab = normTab;
         if (mode === "launcher" && tab === "") {
             mode = "bar";
             return;
@@ -141,6 +145,10 @@ Singleton {
 
     function openPower(): void {
         _toggleOrOpen("power");
+    }
+
+    function openControls(): void {
+        _toggleOrOpen("controls");
     }
 
     function openCapture(tab = ""): void {
@@ -190,6 +198,10 @@ Singleton {
         _toggleOrOpen("weather");
     }
 
+    function openPerf(): void {
+        _toggleOrOpen("perf");
+    }
+
     function openTimer(tab = ""): void {
         if (locked)
             return;
@@ -222,6 +234,14 @@ Singleton {
 
     function triggerMediaPulse(): void {
         mediaPulseRevision += 1;
+    }
+
+    function triggerVolumeFocus(): void {
+        volumeFocusRevision += 1;
+    }
+
+    function triggerBrightnessFocus(): void {
+        brightnessFocusRevision += 1;
     }
 
     function lockScreen(): void {

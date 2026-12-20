@@ -7,6 +7,9 @@ import Quickshell.Services.Notifications
 
 // Native NotificationServer with persistent history across boots stored OUTSIDE
 // ~/.config/quickshell (~/.local/state/quickshell/notifications.json).
+// IMPORTANT: `history` and `activeToast` ONLY store pure JSON-safe primitives
+// (never raw C++ Notification/NotificationAction QObjects!) to prevent Qt 6.12
+// QVariantMap/QV4 crashes when ListView delegates instantiate.
 Singleton {
     id: root
 
@@ -17,6 +20,8 @@ Singleton {
     property int _nextUid: 1
     property bool _historyLoaded: false
     property var _pendingNative: []
+    // Internal live C++ notification references (never bound to ListView/Repeater!)
+    property var _liveNotifs: ({})
 
     readonly property bool dnd: StateStore.dnd
     readonly property int count: history.length
@@ -78,7 +83,7 @@ Singleton {
     function _saveHistoryNow(): void {
         const serializable = history.map(item => ({
             uid: item.uid,
-            id: item.notif ? item.id : (item.previousId ?? item.id),
+            id: item.live ? item.id : (item.previousId ?? item.id),
             appName: item.appName,
             iconSource: item.iconSource && !item.iconSource.startsWith("image://qsimage") ? item.iconSource : "",
             summary: item.summary,
@@ -106,20 +111,19 @@ Singleton {
                     return {
                         uid: uid,
                         id: -uid,
-                        previousId: item.id,
-                        appName: item.appName || "Notification",
-                        iconSource: item.iconSource || "",
-                        summary: item.summary || "",
-                        body: item.body || "",
-                        urgency: item.urgency ?? 1,
+                        previousId: Number(item.id) || 0,
+                        live: false,
+                        appName: String(item.appName || "Notification"),
+                        iconSource: String(item.iconSource || ""),
+                        summary: String(item.summary || ""),
+                        body: String(item.body || ""),
+                        urgency: Number(item.urgency ?? 1),
                         resident: false,
-                        timestamp: item.timestamp || Date.now(),
-                        actions: [],
-                        notif: null
+                        timestamp: Number(item.timestamp) || Date.now(),
+                        actions: []
                     };
                 });
                 root._nextUid = maxUid;
-                // Merge with any notifications received before file finished loading
                 const existingIds = new Set(root.history.map(i => i.uid));
                 root.history = root.history.concat(loaded.filter(i => !existingIds.has(i.uid)));
                 if (typeof parsed.unreadCount === "number")
@@ -131,38 +135,74 @@ Singleton {
         _historyLoaded = true;
         const pending = _pendingNative;
         _pendingNative = [];
-        for (const notification of pending) receiveNotification(notification);
+        for (const notification of pending)
+            receiveNotification(notification);
     }
 
     function receiveNotification(notification: var): void {
-        // Reattach native objects after a hot reload without duplicating the persisted entries.
+        if (!notification)
+            return;
+        const appName = String(notification.appName || "Notification");
+        const summary = cleanText(notification.summary) || appName;
+        const body = cleanText(notification.body);
+
+        // Reattach native objects after hot reload without duplicating persisted entries
         const previous = history.find(item => notification.lastGeneration
             ? item.previousId === notification.id || item.id === notification.id ||
-                (item.appName === (notification.appName || "Notification") &&
-                 item.summary === (cleanText(notification.summary) || notification.appName || "Notification") &&
-                 item.body === cleanText(notification.body))
-            : item.notif && item.id === notification.id);
+                (item.appName === appName && item.summary === summary && item.body === body)
+            : item.live && item.id === notification.id);
+
         const uid = previous ? previous.uid : _nextUid++;
+
+        // Store live C++ object ONLY in internal non-model map, never inside history items!
+        _liveNotifs[uid] = notification;
+        try {
+            notification.closed.connect(() => {
+                if (root._liveNotifs[uid] === notification)
+                    delete root._liveNotifs[uid];
+            });
+        } catch (e) {}
+
+        // Extract pure primitive action descriptors
+        const rawActions = notification.actions ?? [];
+        const safeActions = [];
+        for (let i = 0; i < rawActions.length; i++) {
+            const act = rawActions[i];
+            if (act)
+                safeActions.push({ idx: i, text: String(act.text || "Open") });
+        }
+
         const entry = {
-            uid: uid, id: notification.id,
-            appName: notification.appName || "Notification",
-            iconSource: resolveIcon(notification.appIcon, notification.image, notification.appName),
-            summary: cleanText(notification.summary) || notification.appName || "Notification",
-            body: cleanText(notification.body), urgency: notification.urgency,
-            resident: notification.resident, timestamp: previous?.timestamp || Date.now(),
-            actions: notification.actions ?? [], notif: notification
+            uid: uid,
+            id: Number(notification.id) || 0,
+            previousId: Number(notification.id) || 0,
+            live: true,
+            appName: appName,
+            iconSource: String(resolveIcon(notification.appIcon, notification.image, appName) || ""),
+            summary: summary,
+            body: body,
+            urgency: Number(notification.urgency ?? 1),
+            resident: !!notification.resident,
+            timestamp: previous?.timestamp || Date.now(),
+            actions: safeActions
         };
+
         history = [entry].concat(history.filter(item => item.uid !== uid));
         if (notification.lastGeneration) {
             _saveHistorySoon();
             return;
         }
-        if (ShellState.mode !== "notifications") unreadCount += previous ? 0 : 1;
+        if (ShellState.mode !== "notifications")
+            unreadCount += previous ? 0 : 1;
         _saveHistorySoon();
+
         if (!dnd && !ShellState.locked && !ShellState.modalOpen) {
             activeToast = entry;
-            toastTimer.interval = notification.expireTimeout > 0 ? Math.max(2500, Math.min(12000, notification.expireTimeout)) : Settings.notificationTimeoutMs;
-            if (!toastPaused) toastTimer.restart();
+            toastTimer.interval = notification.expireTimeout > 0
+                ? Math.max(2500, Math.min(12000, notification.expireTimeout))
+                : Settings.notificationTimeoutMs;
+            if (!toastPaused)
+                toastTimer.restart();
             ShellState.showToast();
         }
     }
@@ -173,15 +213,16 @@ Singleton {
         const entry = {
             uid: uid,
             id: -uid,
-            appName: appName || "Quickshell",
-            iconSource: imagePath ? (imagePath.startsWith("/") ? "file://" + imagePath : imagePath) : "",
-            summary: summary || appName,
-            body: body || "",
-            urgency: NotificationUrgency.Normal,
+            previousId: -uid,
+            live: false,
+            appName: String(appName || "Quickshell"),
+            iconSource: imagePath ? (imagePath.startsWith("/") ? "file://" + imagePath : String(imagePath)) : "",
+            summary: String(summary || appName),
+            body: String(body || ""),
+            urgency: Number(NotificationUrgency.Normal),
             resident: false,
             timestamp: Date.now(),
-            actions: [],
-            notif: null
+            actions: []
         };
         root.history = [entry].concat(root.history);
         if (ShellState.mode !== "notifications")
@@ -197,18 +238,20 @@ Singleton {
         }
     }
 
-    // Instantly clears the currently shown toast and leaves it in the notification history list
+    // Instantly clears the currently shown toast and leaves it in history
     function dismissToast(): void {
         toastTimer.stop();
+        toastPaused = false;
         activeToast = null;
         ShellState.closeToast();
     }
 
     function dismiss(uid: int): void {
-        const target = history.find(item => item.uid === uid);
-        if (target?.notif) {
+        const live = _liveNotifs[uid];
+        if (live) {
+            delete _liveNotifs[uid];
             try {
-                target.notif.dismiss();
+                live.dismiss();
             } catch (e) {}
         }
         history = history.filter(item => item.uid !== uid);
@@ -220,13 +263,15 @@ Singleton {
     }
 
     function clearAll(): void {
-        for (const item of history) {
-            if (item.notif) {
+        for (const key in _liveNotifs) {
+            const live = _liveNotifs[key];
+            if (live) {
                 try {
-                    item.notif.dismiss();
+                    live.dismiss();
                 } catch (e) {}
             }
         }
+        _liveNotifs = ({});
         history = [];
         unreadCount = 0;
         dismissToast();
@@ -251,14 +296,18 @@ Singleton {
             dismissToast();
     }
 
-    function invokeAction(item: var, action: var): void {
-        if (!action)
-            return;
-        try {
-            action.invoke();
-        } catch (e) {}
+    function invokeAction(uid: int, actionIdx: int): void {
+        const item = history.find(h => h.uid === uid);
+        const live = _liveNotifs[uid];
+        if (live) {
+            try {
+                const acts = live.actions ?? [];
+                if (actionIdx >= 0 && actionIdx < acts.length && acts[actionIdx])
+                    acts[actionIdx].invoke();
+            } catch (e) {}
+        }
         if (item && !item.resident)
-            dismiss(item.uid);
+            dismiss(uid);
         else
             dismissToast();
     }
@@ -279,10 +328,13 @@ Singleton {
                 root.markAllRead();
             if (ShellState.mode !== "toast" && root.activeToast !== null) {
                 toastTimer.stop();
+                root.toastPaused = false;
                 root.activeToast = null;
             }
         }
     }
+
+    Component.onDestruction: { if (_historyLoaded) _saveHistoryNow(); }
 
     FileView {
         id: historyFile
@@ -315,8 +367,10 @@ Singleton {
 
         onNotification: notification => {
             notification.tracked = true;
-            if (!root._historyLoaded) root._pendingNative = root._pendingNative.concat([notification]);
-            else root.receiveNotification(notification);
+            if (!root._historyLoaded)
+                root._pendingNative = root._pendingNative.concat([notification]);
+            else
+                root.receiveNotification(notification);
         }
     }
 }

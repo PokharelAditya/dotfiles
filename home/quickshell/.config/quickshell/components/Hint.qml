@@ -11,10 +11,22 @@ PopupWindow {
     property string text: ""
     property bool shown: false
 
+    // Measure unwrapped natural width without circular dependency on root.width!
+    Text {
+        id: measure
+        visible: false
+        text: root.text
+        textFormat: Text.PlainText
+        font.family: Theme.fontFamily
+        font.pixelSize: Settings.smallFontSize + 1
+    }
+
+    readonly property real textMaxW: Math.max(16, Math.min(280, Math.ceil(measure.implicitWidth)))
+
     visible: false
     color: Theme.transparent
-    implicitWidth: Math.min(340, label.implicitWidth + 24)
-    implicitHeight: label.implicitHeight + 18
+    implicitWidth: textMaxW + 20
+    implicitHeight: Math.ceil(label.implicitHeight) + 12
 
     anchor.item: target
     anchor.edges: Edges.Bottom
@@ -34,19 +46,20 @@ PopupWindow {
 
     Rectangle {
         anchors.fill: parent
-        radius: 12
+        radius: 10
         color: Theme.popup
         border.color: Theme.popupBorder
         border.width: 1
 
         Text {
             id: label
-            x: 12
-            y: 9
-            width: root.width - 24
+            x: 10
+            y: 6
+            width: root.textMaxW
             text: root.text
             textFormat: Text.PlainText
-            wrapMode: Text.Wrap
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
             color: Theme.foreground
             font.family: Theme.fontFamily
             font.pixelSize: Settings.smallFontSize + 1

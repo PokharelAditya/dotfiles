@@ -8,9 +8,13 @@ import ".."
 FocusScope {
     id: root
 
+    // Deterministic height so expanding into Notifications never jumps mid-animation!
     readonly property real desiredHeight: {
         const header = 56;
-        const body = Notifications.count === 0 ? 130 : Math.min(Settings.notificationHistoryMaxHeight - header - 20, listView.contentHeight + 12);
+        if (Notifications.count === 0)
+            return header + 148;
+        const measured = listView.contentHeight > 10 ? listView.contentHeight + 12 : Notifications.count * 84;
+        const body = Math.min(Settings.notificationHistoryMaxHeight - header - 20, measured);
         return Math.min(Settings.notificationHistoryMaxHeight, header + body + 18);
     }
 
@@ -160,7 +164,7 @@ FocusScope {
         // Notification list or empty state
         Item {
             width: parent.width
-            height: parent.height - 52
+            height: Math.max(80, parent.height - 52)
 
             ListView {
                 id: listView
@@ -296,7 +300,7 @@ FocusScope {
                                             anchors.fill: parent
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: Notifications.invokeAction(card.modelData, hActBtn.modelData)
+                                            onClicked: Notifications.invokeAction(card.modelData.uid, hActBtn.modelData.idx)
                                         }
                                     }
                                 }

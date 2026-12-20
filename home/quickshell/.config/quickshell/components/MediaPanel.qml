@@ -5,12 +5,20 @@ import Quickshell.Services.Mpris
 import Quickshell.Widgets
 import ".."
 
-// Expanded Media Panel: shows all active MPRIS players, album art, seek bar,
-// playback controls, and Cava Visualizer toggle!
+// Expanded Media Panel: dynamic height, filtered active MPRIS players,
+// and full MPRIS controls (play/pause, prev/next, stop, seek ±10s, draggable seek bar,
+// shuffle, loop mode, playback rate, per-player volume, raise/quit app, visualizer toggle).
 FocusScope {
     id: root
 
     property real displayPosition: MediaService.activePlayer?.position ?? 0
+    property bool seekingDrag: false
+
+    readonly property MprisPlayer player: MediaService.activePlayer
+    readonly property bool hasSeekBar: MediaService.hasMedia && !!player?.lengthSupported && (player?.length ?? 0) > 0
+    readonly property bool hasPlayerVolume: MediaService.hasMedia && !!player?.volumeSupported
+    readonly property bool hasRateControl: !!player && ((player.maxRate || 1.0) - (player.minRate || 1.0) > 0.01)
+    readonly property real desiredHeight: Math.ceil(mainCol.implicitHeight + 32)
 
     Component.onCompleted: forceActiveFocus()
     Keys.onEscapePressed: ShellState.closeOverlay()
@@ -19,10 +27,10 @@ FocusScope {
     Timer {
         interval: 1000
         repeat: true
-        running: !!MediaService.activePlayer?.isPlaying
+        running: !!root.player?.isPlaying && !root.seekingDrag
         onTriggered: {
-            if (MediaService.activePlayer)
-                root.displayPosition = MediaService.activePlayer.position;
+            if (root.player)
+                root.displayPosition = root.player.position;
         }
     }
 
@@ -37,18 +45,23 @@ FocusScope {
     }
 
     Column {
-        anchors.fill: parent
-        anchors.margins: 16
+        id: mainCol
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.leftMargin: 16
+        anchors.rightMargin: 16
+        anchors.topMargin: 16
         spacing: 12
 
-        // Top Row: Player Switcher Pills + Visualizer Toggle
+        // Top Row: Filtered Player Switcher Pills + Raise / Visualizer Toggle / Close
         Item {
             width: parent.width
             height: 28
 
             Flickable {
                 anchors.left: parent.left
-                anchors.right: vizToggle.left
+                anchors.right: topRightBtns.left
                 anchors.rightMargin: 8
                 height: 28
                 contentWidth: playerRow.implicitWidth
@@ -88,6 +101,7 @@ FocusScope {
 
                                 Text {
                                     text: modelData.identity || "Player"
+                                    textFormat: Text.PlainText
                                     color: active ? Theme.foreground : Theme.muted
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 12
@@ -106,50 +120,100 @@ FocusScope {
                 }
             }
 
-            // Visualizer permanent toggle button
-            Rectangle {
-                id: vizToggle
+            Row {
+                id: topRightBtns
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                width: vizRow.implicitWidth + 14
-                height: 26
-                radius: 13
-                color: StateStore.visualizerEnabled ? Theme.chipActive : Theme.chipSurface
-                border.width: 1
-                border.color: StateStore.visualizerEnabled ? Theme.borderStrong : Theme.border
+                spacing: 6
 
-                Row {
-                    id: vizRow
-                    anchors.centerIn: parent
-                    spacing: 5
-                    Text { text: "󰺢"; color: StateStore.visualizerEnabled ? Theme.accent : Theme.subtle; font.family: Theme.iconFont; font.pixelSize: 13 }
-                    Text { text: StateStore.visualizerEnabled ? "Viz On" : "Title"; color: Theme.foreground; font.family: Theme.fontFamily; font.pixelSize: 11 }
+                // Raise / Focus Player Window (when supported by MPRIS player)
+                Rectangle {
+                    visible: !!root.player?.canRaise
+                    width: 26; height: 26; radius: 13
+                    color: raiseMouse.containsMouse ? Theme.hover : Theme.chipSurface
+                    border.width: 1
+                    border.color: Theme.border
+                    Text { anchors.centerIn: parent; text: "󰖯"; color: raiseMouse.containsMouse ? Theme.accent : Theme.muted; font.family: Theme.iconFont; font.pixelSize: 13 }
+                    MouseArea {
+                        id: raiseMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: MediaService.raisePlayer()
+                    }
                 }
 
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: StateStore.toggleVisualizer()
+                // Quit Player App (when supported by MPRIS player)
+                Rectangle {
+                    visible: !!root.player?.canQuit
+                    width: 26; height: 26; radius: 13
+                    color: quitMouse.containsMouse ? Theme.dangerSurface : Theme.chipSurface
+                    border.width: 1
+                    border.color: quitMouse.containsMouse ? Theme.dangerBorder : Theme.border
+                    Text { anchors.centerIn: parent; text: "󰐥"; color: quitMouse.containsMouse ? Theme.critical : Theme.muted; font.family: Theme.iconFont; font.pixelSize: 12 }
+                    MouseArea {
+                        id: quitMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: MediaService.quitPlayer()
+                    }
+                }
+
+                // Visualizer permanent toggle button
+                Rectangle {
+                    id: vizToggle
+                    width: vizRow.implicitWidth + 14
+                    height: 26
+                    radius: 13
+                    color: StateStore.visualizerEnabled ? Theme.chipActive : Theme.chipSurface
+                    border.width: 1
+                    border.color: StateStore.visualizerEnabled ? Theme.borderStrong : Theme.border
+
+                    Row {
+                        id: vizRow
+                        anchors.centerIn: parent
+                        spacing: 5
+                        Text { text: "󰺢"; color: StateStore.visualizerEnabled ? Theme.accent : Theme.subtle; font.family: Theme.iconFont; font.pixelSize: 13 }
+                        Text { text: StateStore.visualizerEnabled ? "Viz" : "Title"; color: Theme.foreground; font.family: Theme.fontFamily; font.pixelSize: 11; font.weight: Font.Medium }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: StateStore.toggleVisualizer()
+                    }
                 }
             }
         }
 
-        // Empty state
+        // Compact Empty State (zero excess empty space!)
         Item {
             visible: !MediaService.hasMedia
             width: parent.width
-            height: 180
+            height: 82
 
-            Text {
+            Column {
                 anchors.centerIn: parent
-                text: "No active media players"
-                color: Theme.subtle
-                font.family: Theme.fontFamily
-                font.pixelSize: Settings.fontSize + 1
+                spacing: 4
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "󰎊"
+                    color: Theme.subtle
+                    font.family: Theme.iconFont
+                    font.pixelSize: 24
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "No active media players"
+                    color: Theme.subtle
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Settings.fontSize
+                }
             }
         }
 
-        // Main Player Card
+        // Main Player Card: Art + Metadata
         Row {
             visible: MediaService.hasMedia
             width: parent.width
@@ -157,8 +221,8 @@ FocusScope {
 
             // Album Art
             ClippingRectangle {
-                width: 96
-                height: 96
+                width: 84
+                height: 84
                 radius: 16
                 color: Theme.chipSurface
                 border.width: 1
@@ -179,15 +243,15 @@ FocusScope {
                     text: "󰎈"
                     color: Theme.accent
                     font.family: Theme.iconFont
-                    font.pixelSize: 36
+                    font.pixelSize: 32
                 }
             }
 
-            // Metadata + Controls
+            // Metadata
             Column {
-                width: parent.width - 110
+                width: parent.width - 98
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 4
+                spacing: 3
 
                 Text {
                     width: parent.width
@@ -196,7 +260,7 @@ FocusScope {
                     elide: Text.ElideRight
                     color: Theme.foreground
                     font.family: Theme.fontFamily
-                    font.pixelSize: 16
+                    font.pixelSize: 15
                     font.weight: Font.Bold
                 }
 
@@ -222,97 +286,310 @@ FocusScope {
                     font.pixelSize: 11
                 }
 
-                Item { width: 1; height: 6 }
-
-                // Transport buttons
+                // Playback state + speed badge row
                 Row {
-                    spacing: 10
+                    spacing: 6
+                    topPadding: 3
 
                     Rectangle {
-                        width: 34; height: 34; radius: 17
-                        color: prevMouse.containsMouse ? Theme.hover : Theme.chipSurface
-                        Text { anchors.centerIn: parent; text: "󰒮"; color: Theme.foreground; font.family: Theme.iconFont; font.pixelSize: 16 }
-                        MouseArea { id: prevMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: MediaService.previous() }
+                        height: 20
+                        width: stateLbl.implicitWidth + 12
+                        radius: 10
+                        color: MediaService.isPlaying ? Theme.chipActive : Theme.chipSurface
+
+                        Text {
+                            id: stateLbl
+                            anchors.centerIn: parent
+                            text: MediaService.isPlaying ? "Playing" : (root.player?.playbackState === MprisPlaybackState.Stopped ? "Stopped" : "Paused")
+                            color: MediaService.isPlaying ? Theme.accent : Theme.subtle
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            font.weight: Font.DemiBold
+                        }
                     }
 
+                    // Playback Rate button (when player supports rate changes)
                     Rectangle {
-                        width: 42; height: 34; radius: 17
-                        color: Theme.accent
-                        Text { anchors.centerIn: parent; text: MediaService.isPlaying ? "󰏤" : "󰐊"; color: Theme.accentText; font.family: Theme.iconFont; font.pixelSize: 18 }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: MediaService.togglePlaying() }
-                    }
+                        visible: root.hasRateControl
+                        height: 20
+                        width: rateLbl.implicitWidth + 12
+                        radius: 10
+                        color: rateMouse.containsMouse ? Theme.hover : Theme.chipSurface
+                        border.width: 1
+                        border.color: Theme.border
 
-                    Rectangle {
-                        width: 34; height: 34; radius: 17
-                        color: nextMouse.containsMouse ? Theme.hover : Theme.chipSurface
-                        Text { anchors.centerIn: parent; text: "󰒭"; color: Theme.foreground; font.family: Theme.iconFont; font.pixelSize: 16 }
-                        MouseArea { id: nextMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: MediaService.next() }
-                    }
+                        Text {
+                            id: rateLbl
+                            anchors.centerIn: parent
+                            text: (root.player?.rate || 1.0).toFixed(2).replace(/\.00$/, ".0") + "x"
+                            color: Math.abs((root.player?.rate || 1.0) - 1.0) > 0.05 ? Theme.accent : Theme.muted
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            font.weight: Font.DemiBold
+                        }
 
-                    // Shuffle button
-                    Rectangle {
-                        visible: !!MediaService.activePlayer?.shuffleSupported
-                        width: 32; height: 34; radius: 16
-                        color: MediaService.activePlayer?.shuffle ? Theme.chipActive : Theme.chipSurface
-                        Text { anchors.centerIn: parent; text: "󰒟"; color: MediaService.activePlayer?.shuffle ? Theme.accent : Theme.subtle; font.family: Theme.iconFont; font.pixelSize: 14 }
                         MouseArea {
+                            id: rateMouse
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (MediaService.activePlayer)
-                                    MediaService.activePlayer.shuffle = !MediaService.activePlayer.shuffle;
-                            }
+                            onClicked: MediaService.cycleRate()
                         }
                     }
                 }
             }
         }
 
-        // Interactive Seek Progress Bar
+        // Full MPRIS Transport Controls Bar
+        Row {
+            visible: MediaService.hasMedia
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: 8
+
+            // Shuffle (when supported)
+            Rectangle {
+                visible: !!root.player?.shuffleSupported
+                width: 32; height: 32; radius: 16
+                color: root.player?.shuffle ? Theme.chipActive : shufMouse.containsMouse ? Theme.hover : Theme.chipSurface
+                border.width: 1
+                border.color: root.player?.shuffle ? Theme.borderStrong : Theme.transparent
+                Text {
+                    anchors.centerIn: parent
+                    text: "󰒟"
+                    color: root.player?.shuffle ? Theme.accent : Theme.muted
+                    font.family: Theme.iconFont
+                    font.pixelSize: 14
+                }
+                MouseArea {
+                    id: shufMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: MediaService.toggleShuffle()
+                }
+            }
+
+            // Seek -10s (when seekable)
+            Rectangle {
+                visible: !!root.player?.canSeek
+                width: 32; height: 32; radius: 16
+                color: rewMouse.containsMouse ? Theme.hover : Theme.chipSurface
+                Text {
+                    anchors.centerIn: parent
+                    text: "󰴪"
+                    color: Theme.muted
+                    font.family: Theme.iconFont
+                    font.pixelSize: 15
+                }
+                MouseArea {
+                    id: rewMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        MediaService.seekBy(-10);
+                        root.displayPosition = Math.max(0, root.displayPosition - 10);
+                    }
+                }
+            }
+
+            // Previous
+            Rectangle {
+                width: 34; height: 34; radius: 17
+                opacity: root.player?.canGoPrevious ? 1.0 : Theme.disabledOpacity
+                color: prevMouse.containsMouse && root.player?.canGoPrevious ? Theme.hover : Theme.chipSurface
+                Text { anchors.centerIn: parent; text: "󰒮"; color: Theme.foreground; font.family: Theme.iconFont; font.pixelSize: 16 }
+                MouseArea {
+                    id: prevMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    enabled: !!root.player?.canGoPrevious
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: MediaService.previous()
+                }
+            }
+
+            // Play / Pause
+            Rectangle {
+                width: 44; height: 34; radius: 17
+                opacity: root.player?.canTogglePlaying ? 1.0 : Theme.disabledOpacity
+                color: Theme.accent
+                scale: playMouse.pressed ? Theme.pressedScale : 1
+                Behavior on scale { NumberAnimation { duration: 100 } }
+                Text {
+                    anchors.centerIn: parent
+                    text: MediaService.isPlaying ? "󰏤" : "󰐊"
+                    color: Theme.accentText
+                    font.family: Theme.iconFont
+                    font.pixelSize: 18
+                }
+                MouseArea {
+                    id: playMouse
+                    anchors.fill: parent
+                    enabled: !!root.player?.canTogglePlaying
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: MediaService.togglePlaying()
+                }
+            }
+
+            // Stop (when player supports control)
+            Rectangle {
+                visible: !!root.player?.canControl
+                width: 32; height: 34; radius: 16
+                color: stopMouse.containsMouse ? Theme.hover : Theme.chipSurface
+                Text {
+                    anchors.centerIn: parent
+                    text: "󰓛"
+                    color: stopMouse.containsMouse ? Theme.foreground : Theme.muted
+                    font.family: Theme.iconFont
+                    font.pixelSize: 14
+                }
+                MouseArea {
+                    id: stopMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: MediaService.stopPlayer()
+                }
+            }
+
+            // Next
+            Rectangle {
+                width: 34; height: 34; radius: 17
+                opacity: root.player?.canGoNext ? 1.0 : Theme.disabledOpacity
+                color: nextMouse.containsMouse && root.player?.canGoNext ? Theme.hover : Theme.chipSurface
+                Text { anchors.centerIn: parent; text: "󰒭"; color: Theme.foreground; font.family: Theme.iconFont; font.pixelSize: 16 }
+                MouseArea {
+                    id: nextMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    enabled: !!root.player?.canGoNext
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: MediaService.next()
+                }
+            }
+
+            // Seek +10s (when seekable)
+            Rectangle {
+                visible: !!root.player?.canSeek
+                width: 32; height: 32; radius: 16
+                color: fwdMouse.containsMouse ? Theme.hover : Theme.chipSurface
+                Text {
+                    anchors.centerIn: parent
+                    text: "󰴩"
+                    color: Theme.muted
+                    font.family: Theme.iconFont
+                    font.pixelSize: 15
+                }
+                MouseArea {
+                    id: fwdMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        MediaService.seekBy(10);
+                        root.displayPosition = Math.min(root.player?.length || (root.displayPosition + 10), root.displayPosition + 10);
+                    }
+                }
+            }
+
+            // Loop State Cycle: None -> Playlist -> Track (when supported)
+            Rectangle {
+                visible: !!root.player?.loopSupported
+                readonly property int loopMode: root.player?.loopState ?? MprisLoopState.None
+                readonly property bool loopActive: loopMode !== MprisLoopState.None
+                width: 32; height: 32; radius: 16
+                color: loopActive ? Theme.chipActive : loopMouse.containsMouse ? Theme.hover : Theme.chipSurface
+                border.width: 1
+                border.color: loopActive ? Theme.borderStrong : Theme.transparent
+                Text {
+                    anchors.centerIn: parent
+                    text: parent.loopMode === MprisLoopState.Track ? "󰑘" : (parent.loopMode === MprisLoopState.Playlist ? "󰑖" : "󰑗")
+                    color: parent.loopActive ? Theme.accent : Theme.muted
+                    font.family: Theme.iconFont
+                    font.pixelSize: 15
+                }
+                MouseArea {
+                    id: loopMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: MediaService.cycleLoopState()
+                }
+            }
+        }
+
+        // Interactive Click & Drag Seek Progress Bar
         Column {
-            visible: MediaService.hasMedia && !!MediaService.activePlayer?.lengthSupported && (MediaService.activePlayer?.length ?? 0) > 0
+            visible: root.hasSeekBar
             width: parent.width
-            spacing: 4
+            spacing: 2
 
             Item {
                 id: seekBar
                 width: parent.width
-                height: 16
+                height: 18
 
-                readonly property real lengthSec: MediaService.activePlayer?.length ?? 1
+                readonly property real lengthSec: root.player?.length ?? 1
                 readonly property real ratio: Math.max(0, Math.min(1, root.displayPosition / Math.max(1, lengthSec)))
 
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width
-                    height: 5
-                    radius: 2.5
+                    height: seekMouse.containsMouse || seekMouse.pressed ? 6 : 5
+                    radius: height / 2
                     color: Theme.sliderTrack
 
                     Rectangle {
                         width: parent.width * seekBar.ratio
                         height: parent.height
-                        radius: 2.5
+                        radius: parent.radius
                         color: Theme.accent
+                    }
+
+                    Rectangle {
+                        visible: !!root.player?.canSeek && (seekMouse.containsMouse || seekMouse.pressed)
+                        x: Math.max(0, Math.min(parent.width - width, parent.width * seekBar.ratio - width / 2))
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 12
+                        height: 12
+                        radius: 6
+                        color: Theme.foreground
                     }
                 }
 
                 MouseArea {
+                    id: seekMouse
                     anchors.fill: parent
+                    hoverEnabled: true
+                    enabled: !!root.player?.canSeek
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: event => {
-                        if (!MediaService.activePlayer?.canSeek)
-                            return;
-                        const target = Math.max(0, Math.min(seekBar.lengthSec, (event.x / seekBar.width) * seekBar.lengthSec));
-                        MediaService.activePlayer.position = target;
+
+                    function seekToX(xPos: real, commit: bool): void {
+                        const target = Math.max(0, Math.min(seekBar.lengthSec, (xPos / Math.max(1, seekBar.width)) * seekBar.lengthSec));
                         root.displayPosition = target;
+                        if (commit && root.player?.canSeek)
+                            root.player.position = target;
+                    }
+
+                    onPressed: event => {
+                        root.seekingDrag = true;
+                        seekToX(event.x, false);
+                    }
+                    onPositionChanged: event => {
+                        if (pressed)
+                            seekToX(event.x, false);
+                    }
+                    onReleased: event => {
+                        seekToX(event.x, true);
+                        root.seekingDrag = false;
                     }
                 }
             }
 
             Item {
                 width: parent.width
-                height: 16
+                height: 14
 
                 Text {
                     anchors.left: parent.left
@@ -324,11 +601,83 @@ FocusScope {
 
                 Text {
                     anchors.right: parent.right
-                    text: MediaService.formatTime(MediaService.activePlayer?.length ?? 0)
+                    text: MediaService.formatTime(root.player?.length ?? 0)
                     color: Theme.subtle
                     font.family: Theme.fontFamily
                     font.pixelSize: 11
                 }
+            }
+        }
+
+        // Per-Player MPRIS Volume Slider (only visible when player exposes MPRIS volume!)
+        Row {
+            visible: root.hasPlayerVolume
+            width: parent.width
+            height: 22
+            spacing: 10
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                readonly property real vol: root.player?.volume ?? 0
+                text: vol <= 0.01 ? "󰝟" : vol < 0.5 ? "󰖀" : "󰕾"
+                color: Theme.muted
+                font.family: Theme.iconFont
+                font.pixelSize: 14
+            }
+
+            Item {
+                id: pVolTrack
+                width: parent.width - 62
+                height: parent.height
+                anchors.verticalCenter: parent.verticalCenter
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
+                    height: 5
+                    radius: 2.5
+                    color: Theme.sliderTrack
+
+                    Rectangle {
+                        width: parent.width * Math.max(0, Math.min(1, root.player?.volume ?? 0))
+                        height: parent.height
+                        radius: 2.5
+                        color: Theme.tertiary
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    function applyVol(xPos: real): void {
+                        if (!root.player?.volumeSupported)
+                            return;
+                        root.player.volume = Math.max(0, Math.min(1, xPos / Math.max(1, pVolTrack.width)));
+                    }
+                    onPressed: event => applyVol(event.x)
+                    onPositionChanged: event => {
+                        if (pressed)
+                            applyVol(event.x);
+                    }
+                    onWheel: event => {
+                        if (!root.player?.volumeSupported)
+                            return;
+                        const delta = event.angleDelta.y > 0 ? 0.05 : -0.05;
+                        root.player.volume = Math.max(0, Math.min(1, (root.player.volume ?? 0) + delta));
+                        event.accepted = true;
+                    }
+                }
+            }
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 34
+                horizontalAlignment: Text.AlignRight
+                text: Math.round((root.player?.volume ?? 0) * 100) + "%"
+                color: Theme.muted
+                font.family: Theme.fontFamily
+                font.pixelSize: 11
+                font.weight: Font.Medium
             }
         }
     }

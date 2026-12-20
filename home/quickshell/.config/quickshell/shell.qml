@@ -11,6 +11,17 @@ import "components"
 ShellRoot {
     id: root
 
+    // Strictly silent reloads: suppress Quickshell's built-in Qt reload popup/notification!
+    Connections {
+        target: Quickshell
+        function onReloadCompleted(): void {
+            Quickshell.inhibitReloadPopup();
+        }
+        function onReloadFailed(errorString: string): void {
+            Quickshell.inhibitReloadPopup();
+        }
+    }
+
     // Main + workspace-only islands on all non-excluded screens
     Variants {
         id: bars
@@ -45,8 +56,9 @@ ShellRoot {
 
     LockScreen {}
 
-    // Ensure background services initialize cleanly on shell startup
+    // Ensure background services initialize cleanly on shell startup & suppress reload popups
     Component.onCompleted: {
+        Quickshell.inhibitReloadPopup();
         void ClipboardService.loading;
         void ScreenTimeService.todayTotalSec;
         void ProfileService.available;
@@ -69,11 +81,32 @@ ShellRoot {
             ShellState.setPerfBars(enabled);
         }
 
+        function perf(): void {
+            ShellState.openPerf();
+        }
+
+        function performance(): void {
+            ShellState.openPerf();
+        }
+
+        function controls(): void {
+            ShellState.openControls();
+        }
+
+        function controlCenter(): void {
+            ShellState.openControls();
+        }
+
+        function settings(): void {
+            ShellState.openControls();
+        }
+
         function close(): void {
             ShellState.closeOverlay();
         }
 
         function reload(): void {
+            Quickshell.inhibitReloadPopup();
             Quickshell.reload(false);
         }
 
@@ -240,6 +273,7 @@ ShellRoot {
                 monitorPriority: StateStore.monitorPriority,
                 mode: ShellState.mode,
                 launcherTab: ShellState.launcherTab,
+                launcherSort: StateStore.launcherSort,
                 locked: ShellState.locked,
                 hyprlandLua: Hyprland.usingLua,
                 focusedMonitor: Hyprland.focusedMonitor?.name ?? null,
@@ -250,8 +284,12 @@ ShellRoot {
                 dnd: Notifications.dnd,
                 profileAvailable: ProfileService.available,
                 profile: ProfileService.profile,
+                profileIcon: ProfileService.icon,
+                audioIcon: Desktop.audioIcon,
+                isHeadphones: Desktop.isHeadphones,
                 mediaPlaying: MediaService.isPlaying,
                 mediaPlayers: MediaService.playerCount,
+                mediaPlayerNames: MediaService.players.map(p => p.identity),
                 visualizerEnabled: StateStore.visualizerEnabled,
                 recording: CaptureService.recording,
                 recorderPid: CaptureService.recorderPid,

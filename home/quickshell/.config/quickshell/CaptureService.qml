@@ -30,7 +30,7 @@ Singleton {
         if (busy || ShellState.locked)
             return;
         busy = true;
-        // Close any expanded overlay before interactive or monitor capture
+        busyWatchdog.restart();
         const wasOpen = ShellState.mode !== "bar";
         Notifications.dismissToast();
         if (wasOpen)
@@ -40,7 +40,8 @@ Singleton {
         const copyFlag = StateStore.screenshotCopy ? "1" : "0";
         const mon = Hyprland.focusedMonitor?.name || ShellState.mainMonitorName || "";
         pendingShotArgs = ["python3", captureScript, mode, saveFlag, copyFlag, mon];
-        shotDelayTimer.interval = wasOpen ? 250 : 10;
+        // Wait until modal collapse & Exclusive focus release have finished before launching slurp/gsr
+        shotDelayTimer.interval = wasOpen ? 280 : 15;
         shotDelayTimer.restart();
     }
 
@@ -48,10 +49,20 @@ Singleton {
 
     Timer {
         id: shotDelayTimer
-        interval: 10
+        interval: 15
         onTriggered: {
             if (root.pendingShotArgs.length > 0)
                 shotProc.exec(root.pendingShotArgs);
+        }
+    }
+
+    // Safety watchdog so busy can never get permanently stuck
+    Timer {
+        id: busyWatchdog
+        interval: 45000
+        onTriggered: {
+            if (root.busy && !shotProc.running)
+                root.busy = false;
         }
     }
 
@@ -60,6 +71,7 @@ Singleton {
         stdout: StdioCollector {
             onStreamFinished: {
                 root.busy = false;
+                busyWatchdog.stop();
                 const raw = text.trim();
                 if (!raw)
                     return;
@@ -88,8 +100,8 @@ Singleton {
             }
         }
         onExited: (code, status) => {
-            if (code !== 0)
-                root.busy = false;
+            root.busy = false;
+            busyWatchdog.stop();
         }
     }
 
@@ -97,22 +109,24 @@ Singleton {
     function startRecording(mode: string): void {
         if (recording || busy || ShellState.locked)
             return;
-        if (ShellState.mode !== "bar")
+        const wasOpen = ShellState.mode !== "bar";
+        if (wasOpen)
             ShellState.closeOverlay();
 
         if (mode === "region") {
-            regionPickProc.exec(["sh", "-c", "sleep 0.25 && slurp -f '%wx%h+%x+%y'"]);
+            regionPickProc.exec(["sh", "-c", "pkill -x slurp 2>/dev/null || true; sleep 0.28 && slurp -f '%wx%h+%x+%y'"]);
             return;
         }
         const mon = Hyprland.focusedMonitor?.name || ShellState.mainMonitorName || "eDP-2";
         pendingRecordTarget = mon;
+        recordStartTimer.interval = wasOpen ? 280 : 20;
         recordStartTimer.restart();
     }
 
     property string pendingRecordTarget: ""
     Timer {
         id: recordStartTimer
-        interval: 250
+        interval: 280
         onTriggered: root._launchRecorder(root.pendingRecordTarget, root.pendingRecordTarget)
     }
 
@@ -146,13 +160,11 @@ Singleton {
         recording = true;
         recordTimer.restart();
         recorderProc.exec(args);
-        // Capture status stays in the bar; a toast would appear in the recorded video.
     }
 
     function stopRecording(): void {
         if (!recording || stopping)
             return;
-        // Send SIGINT so gpu-screen-recorder flushes and finalizes MP4 moov atom cleanly!
         stopping = true;
         recorderProc.signal(2);
     }
@@ -192,7 +204,7 @@ Singleton {
                 root._finishedDuration = dur;
                 finalizeProc.exec(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0", saved]);
             } else {
-                Notifications.pushInternal("Screen Recorder", "Recording failed", root.recordError || "The encoder could not start. Check gpu-screen-recorder permissions and output support.");
+                Notifications.pushInternal("Screen Recorder", "Recording failed", root.recordError || "Could not start recording.");
             }
         }
     }

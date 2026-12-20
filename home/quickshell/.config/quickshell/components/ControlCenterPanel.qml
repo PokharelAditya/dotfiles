@@ -1,0 +1,555 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Quickshell
+import ".."
+
+// Expanded Control Center Panel:
+// Replaces cluttering icons beside the system tray with a clean tools grid
+// plus two large horizontal sliders for Volume and Brightness.
+FocusScope {
+    id: root
+
+    readonly property real desiredHeight: Math.ceil(mainCol.implicitHeight + 32)
+
+    Component.onCompleted: forceActiveFocus()
+    Keys.onEscapePressed: ShellState.closeOverlay()
+
+    readonly property var tools: [
+        {
+            id: "capture",
+            icon: "󰄀",
+            label: "Capture",
+            sub: CaptureService.recording ? ("Rec " + CaptureService.recordElapsedText) : "Shot & Rec",
+            active: CaptureService.recording,
+            danger: CaptureService.recording
+        },
+        {
+            id: "clipboard",
+            icon: "󰅌",
+            label: "Clipboard",
+            sub: "History & Emoji",
+            active: false,
+            danger: false
+        },
+        {
+            id: "calculator",
+            icon: "󰃬",
+            label: "Calculator",
+            sub: StateStore.calcLastAnswer !== "0" ? ("= " + StateStore.calcLastAnswer) : "Quick math",
+            active: false,
+            danger: false
+        },
+        {
+            id: "timer",
+            icon: "󱎫",
+            label: "Timer",
+            sub: ScreenTimeService.timerRunning ? ScreenTimeService.timerText : "Screen time",
+            active: ScreenTimeService.timerRunning,
+            danger: false
+        },
+        {
+            id: "notifications",
+            icon: Notifications.dnd ? "󰂛" : "󰂚",
+            label: "Notifications",
+            sub: Notifications.count > 0 ? (Notifications.count + " saved") : "All clear",
+            active: Notifications.unreadCount > 0,
+            danger: false
+        },
+        {
+            id: "launcher",
+            icon: "󰀻",
+            label: "Launcher",
+            sub: "Apps & Windows",
+            active: false,
+            danger: false
+        },
+        {
+            id: "perf",
+            icon: "",
+            label: "Performance",
+            sub: PerfService.active ? (PerfService.cpuUsage + "% · " + PerfService.cpuTemp + "°C") : "Telemetry",
+            active: false,
+            danger: false
+        },
+        {
+            id: "dnd",
+            icon: Notifications.dnd ? "󰂛" : "󰂚",
+            label: "Do Not Disturb",
+            sub: Notifications.dnd ? "Enabled" : "Off",
+            active: Notifications.dnd,
+            danger: false
+        },
+        {
+            id: "power",
+            icon: "⏻",
+            label: "Power",
+            sub: "Lock & Session",
+            active: false,
+            danger: true
+        }
+    ]
+
+    function triggerTool(toolId: string): void {
+        if (toolId === "capture") ShellState.openCapture("screenshot");
+        else if (toolId === "clipboard") ShellState.openClipboard("text");
+        else if (toolId === "calculator") ShellState.openCalculator();
+        else if (toolId === "timer") ShellState.openTimer("timer");
+        else if (toolId === "notifications") ShellState.openNotifications();
+        else if (toolId === "launcher") ShellState.openLauncher("apps");
+        else if (toolId === "perf") ShellState.openPerf();
+        else if (toolId === "dnd") Notifications.toggleDnd();
+        else if (toolId === "power") ShellState.openPower();
+    }
+
+    Column {
+        id: mainCol
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.leftMargin: 16
+        anchors.rightMargin: 16
+        anchors.topMargin: 16
+        spacing: 12
+
+        // Header
+        Item {
+            width: parent.width
+            height: 28
+
+            Row {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 8
+
+                Text {
+                    text: "󰒓"
+                    color: Theme.accent
+                    font.family: Theme.iconFont
+                    font.pixelSize: 16
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Text {
+                    text: "Control Center"
+                    color: Theme.foreground
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Settings.fontSize + 1
+                    font.weight: Font.Bold
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            Row {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+
+                // Main Monitor Switcher (only shown when >1 display is connected)
+                Rectangle {
+                    visible: Quickshell.screens.length > 1
+                    width: monRow.implicitWidth + 14
+                    height: 26
+                    radius: 13
+                    color: monMouse.containsMouse ? Theme.hover : Theme.chipSurface
+                    border.width: 1
+                    border.color: Theme.border
+
+                    Row {
+                        id: monRow
+                        anchors.centerIn: parent
+                        spacing: 5
+                        Text { text: "󰍹"; color: Theme.accent; font.family: Theme.iconFont; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+                        Text { text: ShellState.mainMonitorName; color: Theme.foreground; font.family: Theme.fontFamily; font.pixelSize: 11; font.weight: Font.Medium; anchors.verticalCenter: parent.verticalCenter }
+                    }
+
+                    MouseArea {
+                        id: monMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ShellState.cycleMainMonitor()
+                    }
+                }
+
+                // Close button
+                Rectangle {
+                    width: 26
+                    height: 26
+                    radius: 13
+                    color: closeMouse.containsMouse ? Theme.hover : Theme.chipSurface
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰅖"
+                        color: Theme.muted
+                        font.family: Theme.iconFont
+                        font.pixelSize: 13
+                    }
+
+                    MouseArea {
+                        id: closeMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ShellState.closeOverlay()
+                    }
+                }
+            }
+        }
+
+        // === LARGE HORIZONTAL SLIDERS (Volume & Brightness) ===
+        Column {
+            width: parent.width
+            spacing: 8
+
+            // 1. Volume Large Horizontal Slider
+            Rectangle {
+                id: volSliderCard
+                width: parent.width
+                height: 42
+                radius: 14
+                color: Theme.inputSurface
+                border.width: 1
+                border.color: volDragArea.containsMouse || volDragArea.pressed ? Theme.borderStrong : Theme.border
+                clip: true
+
+                readonly property real ratio: Desktop.muted ? 0 : Math.max(0, Math.min(1, Desktop.volume / 100.0))
+
+                // Filled track bar
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: parent.width * volSliderCard.ratio
+                    radius: 13
+                    color: Desktop.muted ? Qt.alpha(Theme.subtle, 0.16) : Qt.alpha(Theme.accent, 0.28)
+
+                    Behavior on width {
+                        enabled: !volDragArea.pressed
+                        NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                    }
+
+                    // Subtle accent edge indicator
+                    Rectangle {
+                        visible: parent.width > 8 && !Desktop.muted
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.rightMargin: 5
+                        width: 3
+                        height: 18
+                        radius: 1.5
+                        color: Theme.accent
+                    }
+                }
+
+                // Drag / Click / Scroll interaction on slider track (leaving left mute & right mixer buttons clickable!)
+                MouseArea {
+                    id: volDragArea
+                    anchors.fill: parent
+                    anchors.leftMargin: 38
+                    anchors.rightMargin: 36
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    property real wheelRem: 0
+
+                    function apply(xPos: real): void {
+                        // Map across full slider width cleanly
+                        const pct = Math.max(0, Math.min(100, (xPos / Math.max(1, width)) * 100));
+                        Desktop.setVolumePercent(pct);
+                    }
+
+                    onPressed: event => apply(event.x)
+                    onPositionChanged: event => {
+                        if (pressed)
+                            apply(event.x);
+                    }
+                    onWheel: event => {
+                        wheelRem += event.angleDelta.y / 120;
+                        const steps = Math.trunc(wheelRem);
+                        if (steps !== 0) {
+                            wheelRem -= steps;
+                            Desktop.adjustVolume(steps);
+                        }
+                        event.accepted = true;
+                    }
+                }
+
+                // Left Mute Toggle Button
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 30
+                    height: 30
+                    radius: 10
+                    color: muteBtnMouse.containsMouse ? Theme.hover : Theme.transparent
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: Desktop.audioIcon
+                        color: Desktop.muted ? Theme.subtle : Theme.accent
+                        font.family: Theme.iconFont
+                        font.pixelSize: 16
+                    }
+
+                    MouseArea {
+                        id: muteBtnMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Desktop.toggleMute(false)
+                    }
+                }
+
+                // Label
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 42
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Volume"
+                    color: Theme.foreground
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Settings.fontSize
+                    font.weight: Font.DemiBold
+                }
+
+                // Percentage
+                Text {
+                    anchors.right: mixerBtn.left
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Desktop.muted ? "Muted" : (Desktop.volume + "%")
+                    color: Desktop.muted ? Theme.subtle : Theme.foreground
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Settings.fontSize
+                    font.weight: Font.Bold
+                }
+
+                // Open Audio Mixer Button
+                Rectangle {
+                    id: mixerBtn
+                    anchors.right: parent.right
+                    anchors.rightMargin: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 28
+                    height: 28
+                    radius: 9
+                    color: mixerMouse.containsMouse ? Theme.hover : Theme.transparent
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰓃"
+                        color: mixerMouse.containsMouse ? Theme.accent : Theme.muted
+                        font.family: Theme.iconFont
+                        font.pixelSize: 14
+                    }
+
+                    MouseArea {
+                        id: mixerMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            ShellState.closeOverlay();
+                            Quickshell.execDetached(Settings.audioMixerCommand);
+                        }
+                    }
+                }
+            }
+
+            // 2. Brightness Large Horizontal Slider (visible when backlight is available)
+            Rectangle {
+                id: brightSliderCard
+                visible: Desktop.brightnessReady
+                width: parent.width
+                height: 42
+                radius: 14
+                color: Theme.inputSurface
+                border.width: 1
+                border.color: brightDragArea.containsMouse || brightDragArea.pressed ? Theme.borderStrong : Theme.border
+                clip: true
+
+                readonly property real ratio: Math.max(0, Math.min(1, Desktop.brightness / 100.0))
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: parent.width * brightSliderCard.ratio
+                    radius: 13
+                    color: Qt.alpha(Theme.warning, 0.24)
+
+                    Behavior on width {
+                        enabled: !brightDragArea.pressed
+                        NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                    }
+
+                    Rectangle {
+                        visible: parent.width > 8
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.rightMargin: 5
+                        width: 3
+                        height: 18
+                        radius: 1.5
+                        color: Theme.warning
+                    }
+                }
+
+                MouseArea {
+                    id: brightDragArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    property real wheelRem: 0
+
+                    function apply(xPos: real): void {
+                        const pct = Math.max(1, Math.min(100, Math.round((xPos / Math.max(1, width)) * 100)));
+                        Desktop.setBrightnessPercent(pct);
+                    }
+
+                    onPressed: event => apply(event.x)
+                    onPositionChanged: event => {
+                        if (pressed)
+                            apply(event.x);
+                    }
+                    onWheel: event => {
+                        wheelRem += event.angleDelta.y / 120;
+                        const steps = Math.trunc(wheelRem);
+                        if (steps !== 0) {
+                            wheelRem -= steps;
+                            Desktop.adjustBrightness(steps);
+                        }
+                        event.accepted = true;
+                    }
+                }
+
+                // Brightness Icon
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 13
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Desktop.brightnessIcon
+                    color: Theme.warning
+                    font.family: Theme.iconFont
+                    font.pixelSize: 16
+                }
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 42
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Brightness"
+                    color: Theme.foreground
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Settings.fontSize
+                    font.weight: Font.DemiBold
+                }
+
+                Text {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Desktop.brightness + "%"
+                    color: Theme.foreground
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Settings.fontSize
+                    font.weight: Font.Bold
+                }
+            }
+        }
+
+        // === TOOLS GRID (3x3) ===
+        Grid {
+            width: parent.width
+            columns: 3
+            columnSpacing: 8
+            rowSpacing: 8
+
+            Repeater {
+                model: root.tools
+
+                Rectangle {
+                    id: tile
+                    required property var modelData
+                    readonly property bool hovered: tileMouse.containsMouse
+
+                    width: (parent.width - 16) / 3
+                    height: 70
+                    radius: 14
+                    color: tileMouse.pressed
+                        ? Theme.pressed
+                        : modelData.danger && (modelData.active || hovered)
+                            ? Theme.dangerSurface
+                            : modelData.active
+                                ? Theme.chipActive
+                                : hovered
+                                    ? Theme.hover
+                                    : Theme.chipSurface
+                    border.width: 1
+                    border.color: modelData.danger && (modelData.active || hovered)
+                        ? Theme.dangerBorder
+                        : (modelData.active || hovered)
+                            ? Theme.borderStrong
+                            : Theme.border
+                    scale: tileMouse.pressed ? Theme.pressedScale : 1
+
+                    Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                    Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
+
+                    Column {
+                        anchors.centerIn: parent
+                        width: parent.width - 14
+                        spacing: 3
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: tile.modelData.icon
+                            color: tile.modelData.danger && (tile.modelData.active || tile.hovered)
+                                ? Theme.critical
+                                : (tile.modelData.active || tile.hovered)
+                                    ? Theme.accent
+                                    : Theme.foreground
+                            font.family: Theme.iconFont
+                            font.pixelSize: 20
+                        }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+                            text: tile.modelData.label
+                            color: tile.modelData.danger && (tile.modelData.active || tile.hovered)
+                                ? Theme.critical
+                                : Theme.foreground
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Settings.smallFontSize + 1
+                            font.weight: Font.DemiBold
+                        }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+                            text: tile.modelData.sub
+                            color: Theme.subtle
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                        }
+                    }
+
+                    MouseArea {
+                        id: tileMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.triggerTool(tile.modelData.id)
+                    }
+                }
+            }
+        }
+    }
+}

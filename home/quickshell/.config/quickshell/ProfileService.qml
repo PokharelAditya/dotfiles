@@ -19,7 +19,7 @@ Singleton {
             return "󰌪";
         if (profile === "performance")
             return "󰓅";
-        return "󰾅";
+        return "󰗑";
     }
 
     readonly property string label: {
@@ -40,10 +40,19 @@ Singleton {
         ]);
     }
 
+    // Ensure only 1 asusd-profile.py listener is alive even after hot-reloads
+    property bool _cleanedOld: false
+    Process {
+        id: cleanupOld
+        command: ["sh", "-c", "pkill -f 'scripts/asusd-profile\\.py' 2>/dev/null || true"]
+        running: true
+        onExited: root._cleanedOld = true
+    }
+
     Process {
         id: listener
         command: ["python3", root.scriptPath]
-        running: true
+        running: root._cleanedOld
         stdout: SplitParser {
             onRead: data => {
                 const line = data.trim();

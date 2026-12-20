@@ -6,6 +6,10 @@ import Quickshell.Hyprland
 import Quickshell.Widgets
 import ".."
 
+// App Launcher with:
+// 1) All Apps tab with persistent Sort Modes: Recent | Most Used | A-Z
+// 2) Single Open Windows tab grouped/categorized by app (e.g. 5 Kitties together, 2 Brave together)
+// Stores only pure JSON-safe primitives in ListView model (Qt 6.12 crash-safe!).
 FocusScope {
     id: root
 
@@ -13,9 +17,17 @@ FocusScope {
     property int currentIndex: 0
     property int openRevision: ShellState.launcherOpenRevision
 
+    function firstSelectableIndex(items: var): int {
+        for (let i = 0; i < items.length; i++) {
+            if (items[i].kind !== "header")
+                return i;
+        }
+        return -1;
+    }
+
     function resetAndFocus(): void {
         query = "";
-        currentIndex = 0;
+        currentIndex = firstSelectableIndex(filteredItems);
         listView.positionViewAtBeginning();
         searchInput.forceActiveFocus();
     }
@@ -26,15 +38,10 @@ FocusScope {
     Connections {
         target: ShellState
         function onLauncherTabChanged(): void {
-            root.currentIndex = 0;
+            root.currentIndex = root.firstSelectableIndex(root.filteredItems);
             listView.positionViewAtBeginning();
             searchInput.forceActiveFocus();
         }
-    }
-
-    function isKittyToplevel(t: HyprlandToplevel): bool {
-        const cls = (t.wayland?.appId || t.lastIpcObject?.class || t.lastIpcObject?.initialClass || "").toLowerCase();
-        return cls === "kitty" || cls.includes("kitty");
     }
 
     function toplevelClass(t: HyprlandToplevel): string {
@@ -43,6 +50,16 @@ FocusScope {
 
     function toplevelTitle(t: HyprlandToplevel): string {
         return t.title || t.wayland?.title || t.lastIpcObject?.title || toplevelClass(t);
+    }
+
+    function prettyAppName(cls: string): string {
+        if (!cls)
+            return "Window";
+        const entry = DesktopEntries.heuristicLookup(cls);
+        if (entry?.name)
+            return entry.name;
+        const cleaned = cls.includes(".") ? cls.split(".").pop() : cls;
+        return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
     }
 
     function iconForApp(iconName: string): string {
@@ -65,13 +82,8 @@ FocusScope {
         return Quickshell.iconPath(appClass.toLowerCase(), true) || "";
     }
 
-    readonly property var allDesktopApps: {
-        const list = DesktopEntries.applications.values.filter(a => a && !a.noDisplay);
-        return list.slice().sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-    }
-
-    readonly property var kittyWindows: Hyprland.toplevels.values.filter(t => t && isKittyToplevel(t))
-    readonly property var otherWindows: Hyprland.toplevels.values.filter(t => t && !isKittyToplevel(t))
+    readonly property var allDesktopApps: DesktopEntries.applications.values.filter(a => a && !a.noDisplay)
+    readonly property var allOpenWindows: Hyprland.toplevels.values.filter(t => !!t)
 
     function scoreMatch(needle: string, primary: string, secondary: string): int {
         if (!needle)
@@ -94,74 +106,164 @@ FocusScope {
     readonly property var filteredItems: {
         const q = query.trim().toLowerCase();
         const tab = ShellState.launcherTab;
+        const sortMode = StateStore.launcherSort;
+        const usageMap = StateStore.appUsage || ({});
 
         if (tab === "apps") {
             const scored = [];
             for (const app of allDesktopApps) {
+                const appKey = String(app.id || app.name || "");
                 const extra = [app.genericName || "", app.comment || "", app.id || "", (app.keywords || []).join(" ")].join(" ");
                 const sc = scoreMatch(q, app.name || "", extra);
                 if (sc > 0) {
+                    const stats = usageMap[appKey] || { count: 0, lastOpened: 0 };
                     scored.push({
                         kind: "app",
                         score: sc,
-                        title: app.name || app.id,
-                        subtitle: app.genericName || app.comment || "",
+                        appKey: appKey,
+                        title: String(app.name || app.id || ""),
+                        subtitle: String(app.genericName || app.comment || ""),
                         icon: iconForApp(app.icon),
                         badge: "",
                         monitor: "",
-                        app: app,
-                        toplevel: null
+                        address: "",
+                        count: Number(stats.count) || 0,
+                        lastOpened: Number(stats.lastOpened) || 0
                     });
                 }
             }
-            if (q.length > 0)
-                scored.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
+            if (q.length > 0) {
+                scored.sort((a, b) =>
+                    (b.score - a.score)
+                    || (b.count - a.count)
+                    || a.title.localeCompare(b.title)
+                );
+            } else if (sortMode === "recent") {
+                scored.sort((a, b) =>
+                    (b.lastOpened - a.lastOpened)
+                    || (b.count - a.count)
+                    || a.title.localeCompare(b.title)
+                );
+            } else if (sortMode === "frequent") {
+                scored.sort((a, b) =>
+                    (b.count - a.count)
+                    || (b.lastOpened - a.lastOpened)
+                    || a.title.localeCompare(b.title)
+                );
+            } else {
+                scored.sort((a, b) => a.title.localeCompare(b.title));
+            }
             return scored;
         }
 
-        const source = tab === "terminals" ? kittyWindows : otherWindows;
-        const results = [];
-        for (const t of source) {
+        // Open Windows tab: grouped & categorized by application!
+        const groups = ({});
+        for (const t of allOpenWindows) {
             const cls = toplevelClass(t);
             const title = toplevelTitle(t);
+            const groupName = prettyAppName(cls);
+            const groupKey = groupName.toLowerCase();
             const wsName = t.workspace?.name || "";
+            const wsId = t.workspace?.id ?? 9999;
             const monName = t.monitor?.name || "";
-            const sc = scoreMatch(q, title, cls + " " + wsName + " " + monName);
-            if (sc > 0) {
-                results.push({
-                    kind: "window",
-                    score: sc,
-                    title: title,
-                    subtitle: cls,
+            const sc = scoreMatch(q, title, groupName + " " + cls + " " + wsName + " " + monName);
+            if (sc <= 0)
+                continue;
+
+            if (!groups[groupKey]) {
+                groups[groupKey] = {
+                    key: groupKey,
+                    label: groupName,
                     icon: iconForClass(cls),
-                    badge: wsName.startsWith("special:") ? wsName.slice(8) : (wsName ? "WS " + wsName : ""),
-                    monitor: monName,
-                    app: null,
-                    toplevel: t
-                });
+                    bestScore: sc,
+                    windows: []
+                };
+            } else if (sc > groups[groupKey].bestScore) {
+                groups[groupKey].bestScore = sc;
             }
+
+            groups[groupKey].windows.push({
+                kind: "window",
+                score: sc,
+                appKey: "",
+                title: String(title),
+                subtitle: monName ? (cls + " · " + monName) : String(cls),
+                icon: iconForClass(cls),
+                badge: wsName.startsWith("special:") ? wsName.slice(8) : (wsName ? "WS " + wsName : ""),
+                monitor: String(monName),
+                address: String(t.address || ""),
+                wsId: wsId
+            });
         }
-        if (q.length > 0)
-            results.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
-        return results;
+
+        const groupList = Object.values(groups);
+        groupList.sort((a, b) => {
+            if (q.length > 0 && b.bestScore !== a.bestScore)
+                return b.bestScore - a.bestScore;
+            if (b.windows.length !== a.windows.length)
+                return b.windows.length - a.windows.length;
+            return a.label.localeCompare(b.label);
+        });
+
+        const flat = [];
+        for (const grp of groupList) {
+            grp.windows.sort((a, b) =>
+                (q.length > 0 ? (b.score - a.score) : 0)
+                || (a.wsId - b.wsId)
+                || a.title.localeCompare(b.title)
+            );
+            flat.push({
+                kind: "header",
+                score: grp.bestScore,
+                appKey: grp.key,
+                title: grp.label,
+                subtitle: "",
+                icon: grp.icon,
+                badge: String(grp.windows.length),
+                monitor: "",
+                address: ""
+            });
+            for (const w of grp.windows)
+                flat.push(w);
+        }
+        return flat;
     }
 
     onFilteredItemsChanged: {
-        if (currentIndex >= filteredItems.length)
-            currentIndex = Math.max(0, filteredItems.length - 1);
+        if (currentIndex < 0 || currentIndex >= filteredItems.length || filteredItems[currentIndex]?.kind === "header")
+            currentIndex = firstSelectableIndex(filteredItems);
     }
 
-    function cycleTab(direction: int): void {
-        const tabs = ["apps", "terminals", "windows"];
-        const idx = tabs.indexOf(ShellState.launcherTab);
-        ShellState.launcherTab = tabs[(idx + direction + tabs.length) % tabs.length];
+    function moveSelection(delta: int): void {
+        const items = filteredItems;
+        const len = items.length;
+        if (len === 0)
+            return;
+        let idx = currentIndex;
+        if (idx < 0 || idx >= len)
+            idx = delta > 0 ? -1 : len;
+        for (let step = 0; step < len; step++) {
+            idx = (idx + delta + len) % len;
+            if (items[idx].kind !== "header") {
+                currentIndex = idx;
+                listView.positionViewAtIndex(currentIndex, ListView.Contain);
+                return;
+            }
+        }
+    }
+
+    function cycleTab(): void {
+        ShellState.launcherTab = ShellState.launcherTab === "apps" ? "windows" : "apps";
     }
 
     function launchItem(item: var): void {
-        if (!item)
+        if (!item || item.kind === "header")
             return;
-        if (item.kind === "app" && item.app) {
-            const app = item.app;
+        if (item.kind === "app") {
+            const app = allDesktopApps.find(a => String(a.id || a.name || "") === item.appKey);
+            if (!app)
+                return;
+            StateStore.recordAppLaunch(item.appKey);
             ShellState.closeOverlay();
             if (app.runInTerminal && app.command && app.command.length > 0) {
                 Quickshell.execDetached(Settings.terminalCommand.concat(["-e"]).concat(app.command));
@@ -170,8 +272,10 @@ FocusScope {
             }
             return;
         }
-        if (item.kind === "window" && item.toplevel) {
-            const t = item.toplevel;
+        if (item.kind === "window") {
+            const t = allOpenWindows.find(w => String(w.address || "") === item.address);
+            if (!t)
+                return;
             const ws = t.workspace;
             ShellState.closeOverlay();
             if (ws && ws.name.startsWith("special:")) {
@@ -199,33 +303,32 @@ FocusScope {
     }
 
     function closeWindow(item: var): void {
-        if (item?.toplevel?.wayland)
-            item.toplevel.wayland.close();
+        if (!item || item.kind !== "window")
+            return;
+        const t = allOpenWindows.find(w => String(w.address || "") === item.address);
+        if (t?.wayland)
+            t.wayland.close();
     }
 
     Keys.onEscapePressed: ShellState.closeOverlay()
-    Keys.onUpPressed: {
-        if (filteredItems.length > 0) {
-            currentIndex = (currentIndex - 1 + filteredItems.length) % filteredItems.length;
-            listView.positionViewAtIndex(currentIndex, ListView.Contain);
-        }
-    }
-    Keys.onDownPressed: {
-        if (filteredItems.length > 0) {
-            currentIndex = (currentIndex + 1) % filteredItems.length;
-            listView.positionViewAtIndex(currentIndex, ListView.Contain);
-        }
-    }
+    Keys.onUpPressed: moveSelection(-1)
+    Keys.onDownPressed: moveSelection(1)
     Keys.onTabPressed: event => {
-        cycleTab(1);
+        cycleTab();
         event.accepted = true;
     }
     Keys.onBacktabPressed: event => {
-        cycleTab(-1);
+        cycleTab();
         event.accepted = true;
     }
-    Keys.onReturnPressed: launchItem(filteredItems[currentIndex])
-    Keys.onEnterPressed: launchItem(filteredItems[currentIndex])
+    Keys.onReturnPressed: {
+        if (currentIndex >= 0 && currentIndex < filteredItems.length)
+            launchItem(filteredItems[currentIndex]);
+    }
+    Keys.onEnterPressed: {
+        if (currentIndex >= 0 && currentIndex < filteredItems.length)
+            launchItem(filteredItems[currentIndex]);
+    }
 
     Column {
         anchors.fill: parent
@@ -264,9 +367,7 @@ FocusScope {
                         visible: searchInput.text.length === 0
                         text: ShellState.launcherTab === "apps"
                             ? "Search applications..."
-                            : ShellState.launcherTab === "terminals"
-                                ? "Search open kitty terminals..."
-                                : "Search open apps..."
+                            : "Search open windows by app or title..."
                         color: Theme.subtle
                         font.family: Theme.fontFamily
                         font.pixelSize: Settings.fontSize + 1
@@ -285,7 +386,7 @@ FocusScope {
                         text: root.query
                         onTextChanged: {
                             root.query = text;
-                            root.currentIndex = 0;
+                            root.currentIndex = root.firstSelectableIndex(root.filteredItems);
                         }
                     }
                 }
@@ -304,16 +405,15 @@ FocusScope {
             }
         }
 
-        // 3 Segmented Tabs: All Apps, Open Terminals (Kitty), Open Apps
+        // 2 Clean Segmented Tabs: All Apps | Open Windows (grouped by app!)
         Row {
             width: parent.width
-            spacing: 6
+            spacing: 8
 
             Repeater {
                 model: [
                     { id: "apps", icon: "󰀻", label: "All Apps", count: root.allDesktopApps.length },
-                    { id: "terminals", icon: "󰆍", label: "Kitties", count: root.kittyWindows.length },
-                    { id: "windows", icon: "󰖯", label: "Open Apps", count: root.otherWindows.length }
+                    { id: "windows", icon: "󰖯", label: "Open Windows", count: root.allOpenWindows.length }
                 ]
 
                 Rectangle {
@@ -321,7 +421,7 @@ FocusScope {
                     required property var modelData
                     readonly property bool active: ShellState.launcherTab === modelData.id
 
-                    width: (parent.width - 12) / 3
+                    width: (parent.width - 8) / 2
                     height: 32
                     radius: 10
                     color: active ? Theme.chipActive : tabMouse.containsMouse ? Theme.hover : Theme.chipSurface
@@ -383,10 +483,92 @@ FocusScope {
             }
         }
 
-        // Results List
+        // All Apps Sort Bar (Recent | Most Used | Alphabetical)
+        Item {
+            id: sortRowBar
+            visible: ShellState.launcherTab === "apps"
+            width: parent.width
+            height: 26
+
+            Text {
+                anchors.left: parent.left
+                anchors.leftMargin: 4
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Sort by"
+                color: Theme.subtle
+                font.family: Theme.fontFamily
+                font.pixelSize: Settings.smallFontSize
+                font.weight: Font.Medium
+            }
+
+            Row {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+
+                Repeater {
+                    model: [
+                        { id: "recent", icon: "󰥔", label: "Recent" },
+                        { id: "frequent", icon: "󰓎", label: "Most Opened" },
+                        { id: "alpha", icon: "󰒺", label: "A–Z" }
+                    ]
+
+                    Rectangle {
+                        id: sortChip
+                        required property var modelData
+                        readonly property bool active: StateStore.launcherSort === modelData.id
+
+                        width: sortChipRow.implicitWidth + 16
+                        height: 24
+                        radius: 12
+                        color: active ? Theme.chipActive : sortMouse.containsMouse ? Theme.hover : Theme.chipSurface
+                        border.width: 1
+                        border.color: active ? Theme.borderStrong : Theme.transparent
+
+                        Row {
+                            id: sortChipRow
+                            anchors.centerIn: parent
+                            spacing: 5
+
+                            Text {
+                                text: sortChip.modelData.icon
+                                color: sortChip.active ? Theme.accent : Theme.subtle
+                                font.family: Theme.iconFont
+                                font.pixelSize: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+
+                            Text {
+                                text: sortChip.modelData.label
+                                color: sortChip.active ? Theme.foreground : Theme.muted
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Settings.smallFontSize
+                                font.weight: sortChip.active ? Font.DemiBold : Font.Normal
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+
+                        MouseArea {
+                            id: sortMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                StateStore.setLauncherSort(sortChip.modelData.id);
+                                root.currentIndex = root.firstSelectableIndex(root.filteredItems);
+                                listView.positionViewAtBeginning();
+                                searchInput.forceActiveFocus();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Results List (Apps OR App-Grouped Open Windows)
         Item {
             width: parent.width
-            height: parent.height - 96
+            height: parent.height - (ShellState.launcherTab === "apps" ? 132 : 96)
 
             ListView {
                 id: listView
@@ -397,146 +579,230 @@ FocusScope {
                 model: root.filteredItems
                 currentIndex: root.currentIndex
 
-                delegate: Rectangle {
-                    id: rowItem
+                delegate: Item {
+                    id: delegateRoot
                     required property var modelData
                     required property int index
-                    readonly property bool selected: index === root.currentIndex
+                    readonly property bool isHeader: modelData.kind === "header"
+                    readonly property bool selected: !isHeader && index === root.currentIndex
 
                     width: listView.width
-                    height: 46
-                    radius: 12
-                    color: selected ? Theme.chipActive : rowMouse.containsMouse ? Theme.hover : Theme.transparent
-                    border.width: 1
-                    border.color: selected ? Theme.border : Theme.transparent
+                    height: isHeader ? 28 : 44
 
-                    Behavior on color {
-                        ColorAnimation { duration: 100 }
-                    }
-
-                    Row {
+                    // A) Category Group Header (Open Windows tab)
+                    Item {
+                        visible: delegateRoot.isHeader
                         anchors.fill: parent
-                        anchors.leftMargin: 10
-                        anchors.rightMargin: 10
-                        spacing: 12
 
-                        // App / Window Icon
-                        Item {
-                            width: 28
-                            height: 28
-                            anchors.verticalCenter: parent.verticalCenter
-
-                            IconImage {
-                                id: itemIcon
-                                anchors.fill: parent
-                                implicitSize: 28
-                                source: rowItem.modelData.icon
-                                visible: rowItem.modelData.icon !== "" && status !== Image.Error
-                            }
-
-                            Text {
-                                anchors.centerIn: parent
-                                visible: !itemIcon.visible
-                                text: rowItem.modelData.kind === "window" ? "󰆍" : "󰀻"
-                                color: Theme.accent
-                                font.family: Theme.iconFont
-                                font.pixelSize: 20
-                            }
-                        }
-
-                        // Title & Subtitle
-                        Column {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width - (rowItem.modelData.kind === "window" ? 175 : 54)
-                            spacing: 1
-
-                            Text {
-                                width: parent.width
-                                text: rowItem.modelData.title
-                                textFormat: Text.PlainText
-                                elide: Text.ElideRight
-                                color: Theme.foreground
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Settings.fontSize
-                                font.weight: rowItem.selected ? Font.DemiBold : Font.Medium
-                            }
-
-                            Text {
-                                visible: rowItem.modelData.subtitle !== ""
-                                width: parent.width
-                                text: rowItem.modelData.subtitle
-                                textFormat: Text.PlainText
-                                elide: Text.ElideRight
-                                color: Theme.subtle
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Settings.smallFontSize
-                            }
-                        }
-
-                        // Workspace / Monitor pills + close button for open windows
                         Row {
-                            visible: rowItem.modelData.kind === "window"
+                            id: grpHeaderRow
+                            anchors.left: parent.left
+                            anchors.leftMargin: 6
                             anchors.verticalCenter: parent.verticalCenter
-                            spacing: 6
+                            spacing: 7
 
-                            Rectangle {
-                                visible: rowItem.modelData.badge !== ""
-                                height: 22
-                                width: Math.min(72, wsBadgeTxt.implicitWidth + 14)
-                                radius: 11
-                                color: Theme.chipSurface
+                            Item {
+                                width: 16
+                                height: 16
                                 anchors.verticalCenter: parent.verticalCenter
 
-                                Text {
-                                    id: wsBadgeTxt
-                                    anchors.centerIn: parent
-                                    text: rowItem.modelData.badge
-                                    textFormat: Text.PlainText
-                                    color: Theme.accent
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Settings.smallFontSize
-                                    font.weight: Font.DemiBold
+                                IconImage {
+                                    id: hdrIcon
+                                    anchors.fill: parent
+                                    implicitSize: 16
+                                    source: delegateRoot.modelData.icon
+                                    visible: delegateRoot.modelData.icon !== "" && status !== Image.Error
                                 }
-                            }
-
-                            Rectangle {
-                                width: 24
-                                height: 24
-                                radius: 12
-                                color: closeWinMouse.containsMouse ? Theme.dangerSurface : Theme.transparent
-                                anchors.verticalCenter: parent.verticalCenter
-                                z: 2
 
                                 Text {
                                     anchors.centerIn: parent
-                                    text: "󰅖"
-                                    color: closeWinMouse.containsMouse ? Theme.critical : Theme.subtle
+                                    visible: !hdrIcon.visible
+                                    text: "󰖯"
+                                    color: Theme.accent
                                     font.family: Theme.iconFont
                                     font.pixelSize: 13
                                 }
+                            }
 
-                                MouseArea {
-                                    id: closeWinMouse
+                            Text {
+                                text: delegateRoot.modelData.title
+                                textFormat: Text.PlainText
+                                color: Theme.accent
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Settings.smallFontSize + 1
+                                font.weight: Font.Bold
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+
+                            Rectangle {
+                                height: 16
+                                width: Math.max(18, grpCntTxt.implicitWidth + 10)
+                                radius: 8
+                                color: Theme.chipActive
+                                anchors.verticalCenter: parent.verticalCenter
+
+                                Text {
+                                    id: grpCntTxt
+                                    anchors.centerIn: parent
+                                    text: delegateRoot.modelData.badge
+                                    color: Theme.accent
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 10
+                                    font.weight: Font.Bold
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.left: grpHeaderRow.right
+                            anchors.leftMargin: 10
+                            anchors.right: parent.right
+                            anchors.rightMargin: 6
+                            anchors.verticalCenter: parent.verticalCenter
+                            height: 1
+                            color: Theme.separator
+                        }
+                    }
+
+                    // B) App / Window Action Row
+                    Rectangle {
+                        id: rowItem
+                        visible: !delegateRoot.isHeader
+                        anchors.fill: parent
+                        anchors.leftMargin: delegateRoot.modelData.kind === "window" ? 10 : 0
+                        radius: 12
+                        color: delegateRoot.selected ? Theme.chipActive : rowMouse.containsMouse ? Theme.hover : Theme.transparent
+                        border.width: 1
+                        border.color: delegateRoot.selected ? Theme.border : Theme.transparent
+
+                        Behavior on color {
+                            ColorAnimation { duration: 100 }
+                        }
+
+                        Row {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 12
+
+                            // App / Window Icon
+                            Item {
+                                width: delegateRoot.modelData.kind === "window" ? 22 : 28
+                                height: delegateRoot.modelData.kind === "window" ? 22 : 28
+                                anchors.verticalCenter: parent.verticalCenter
+
+                                IconImage {
+                                    id: itemIcon
                                     anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: event => {
-                                        event.accepted = true;
-                                        root.closeWindow(rowItem.modelData);
+                                    implicitSize: parent.width
+                                    source: delegateRoot.modelData.icon
+                                    visible: delegateRoot.modelData.icon !== "" && status !== Image.Error
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: !itemIcon.visible
+                                    text: delegateRoot.modelData.kind === "window" ? "󰖯" : "󰀻"
+                                    color: Theme.accent
+                                    font.family: Theme.iconFont
+                                    font.pixelSize: delegateRoot.modelData.kind === "window" ? 16 : 20
+                                }
+                            }
+
+                            // Title & Subtitle
+                            Column {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - (delegateRoot.modelData.kind === "window" ? 164 : 54)
+                                spacing: 1
+
+                                Text {
+                                    width: parent.width
+                                    text: delegateRoot.modelData.title
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideRight
+                                    color: Theme.foreground
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Settings.fontSize
+                                    font.weight: delegateRoot.selected ? Font.DemiBold : Font.Medium
+                                }
+
+                                Text {
+                                    visible: delegateRoot.modelData.subtitle !== ""
+                                    width: parent.width
+                                    text: delegateRoot.modelData.subtitle
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideRight
+                                    color: Theme.subtle
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Settings.smallFontSize
+                                }
+                            }
+
+                            // Workspace pill + close button for open windows
+                            Row {
+                                visible: delegateRoot.modelData.kind === "window"
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 6
+
+                                Rectangle {
+                                    visible: delegateRoot.modelData.badge !== ""
+                                    height: 22
+                                    width: Math.min(72, wsBadgeTxt.implicitWidth + 14)
+                                    radius: 11
+                                    color: Theme.chipSurface
+                                    anchors.verticalCenter: parent.verticalCenter
+
+                                    Text {
+                                        id: wsBadgeTxt
+                                        anchors.centerIn: parent
+                                        text: delegateRoot.modelData.badge
+                                        textFormat: Text.PlainText
+                                        color: Theme.accent
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Settings.smallFontSize
+                                        font.weight: Font.DemiBold
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 24
+                                    height: 24
+                                    radius: 12
+                                    color: closeWinMouse.containsMouse ? Theme.dangerSurface : Theme.transparent
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    z: 2
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "󰅖"
+                                        color: closeWinMouse.containsMouse ? Theme.critical : Theme.subtle
+                                        font.family: Theme.iconFont
+                                        font.pixelSize: 13
+                                    }
+
+                                    MouseArea {
+                                        id: closeWinMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: event => {
+                                            event.accepted = true;
+                                            root.closeWindow(delegateRoot.modelData);
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    MouseArea {
-                        id: rowMouse
-                        anchors.fill: parent
-                        anchors.rightMargin: rowItem.modelData.kind === "window" ? 36 : 0
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onEntered: root.currentIndex = rowItem.index
-                        onClicked: root.launchItem(rowItem.modelData)
+                        MouseArea {
+                            id: rowMouse
+                            anchors.fill: parent
+                            anchors.rightMargin: delegateRoot.modelData.kind === "window" ? 36 : 0
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: root.currentIndex = delegateRoot.index
+                            onClicked: root.launchItem(delegateRoot.modelData)
+                        }
                     }
                 }
             }
@@ -549,7 +815,7 @@ FocusScope {
 
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: ShellState.launcherTab === "terminals" ? "󰆍" : "󰍉"
+                    text: ShellState.launcherTab === "windows" ? "󰖯" : "󰍉"
                     color: Theme.subtle
                     font.family: Theme.iconFont
                     font.pixelSize: 28
@@ -559,11 +825,9 @@ FocusScope {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: root.query.length > 0
                         ? "No matches for \"" + root.query + "\""
-                        : ShellState.launcherTab === "terminals"
-                            ? "No open kitty terminals"
-                            : ShellState.launcherTab === "windows"
-                                ? "No other open applications"
-                                : "No applications found"
+                        : ShellState.launcherTab === "windows"
+                            ? "No open windows"
+                            : "No applications found"
                     color: Theme.subtle
                     font.family: Theme.fontFamily
                     font.pixelSize: Settings.fontSize

@@ -19,8 +19,8 @@ Row {
         iconColor: Theme.muted
         horizontalPadding: 6
         tooltip: WeatherService.ready
-            ? (WeatherService.locationName + "\n" + Math.round(WeatherService.temperature) + "°C · " + WeatherService.conditionText + "\nClick for forecast")
-            : "Weather · Click to load"
+            ? (WeatherService.locationName + "\n" + Math.round(WeatherService.temperature) + "°C · " + WeatherService.conditionText)
+            : "Weather"
         onClicked: button => {
             if (button === Qt.LeftButton)
                 ShellState.openWeather();
@@ -101,12 +101,12 @@ Row {
 
         Hint {
             target: clockPill
-            text: Qt.formatDateTime(Desktop.date, "dddd, d MMMM yyyy") + "\nClick for English / Nepali Calendar"
+            text: Qt.formatDateTime(Desktop.date, "dddd, d MMMM yyyy")
             shown: clockMouse.containsMouse && !clockMouse.pressed
         }
     }
 
-    // Divider before Media pill (only when a media player exists)
+    // Divider before Media pill (only when a valid media player exists)
     Item {
         visible: MediaService.hasMedia
         width: 5
@@ -134,28 +134,10 @@ Row {
             ? Theme.pressed
             : mediaMouse.containsMouse
                 ? Theme.hover
-                : mediaPulseHighlight
-                    ? Theme.chipActive
-                    : Theme.transparent
-
-        property bool mediaPulseHighlight: false
-
-        Connections {
-            target: ShellState
-            function onMediaPulseRevisionChanged(): void {
-                mediaPill.mediaPulseHighlight = true;
-                pulseOffTimer.restart();
-            }
-        }
-
-        Timer {
-            id: pulseOffTimer
-            interval: 650
-            onTriggered: mediaPill.mediaPulseHighlight = false
-        }
+                : Theme.transparent
 
         Behavior on color {
-            ColorAnimation { duration: 220 }
+            ColorAnimation { duration: Settings.fastAnimationDuration }
         }
 
         Row {
@@ -304,6 +286,7 @@ Row {
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
             cursorShape: Qt.PointingHandCursor
+            property double lastWheelMs: 0
             onClicked: event => {
                 if (event.button === Qt.MiddleButton || event.button === Qt.RightButton)
                     MediaService.togglePlaying();
@@ -311,6 +294,12 @@ Row {
                     ShellState.openMedia();
             }
             onWheel: event => {
+                const now = Date.now();
+                if (now - lastWheelMs < 180) {
+                    event.accepted = true;
+                    return;
+                }
+                lastWheelMs = now;
                 if (event.angleDelta.y > 0)
                     MediaService.previous();
                 else if (event.angleDelta.y < 0)
@@ -321,7 +310,7 @@ Row {
 
         Hint {
             target: mediaPill
-            text: MediaService.bannerText + "\n" + (MediaService.isPlaying ? "Playing" : "Paused") + " · Click for Media Controls"
+            text: MediaService.bannerText + "\n" + (MediaService.isPlaying ? "Playing" : "Paused") + " · " + MediaService.playerIdentity
             shown: mediaMouse.containsMouse && !mediaMouse.pressed
         }
     }

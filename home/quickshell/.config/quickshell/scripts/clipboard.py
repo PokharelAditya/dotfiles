@@ -12,11 +12,17 @@ CACHE = Path(os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache"))) / "q
 DB = STATE / "clipboard.db"
 CLIP = ["cliphist", "-db-path", str(DB), "-max-items", "2147483647", "-preview-width", "300"]
 
+
 def entries():
-    return subprocess.check_output(CLIP + ["list"], text=True, errors="replace").splitlines()
+    try:
+        return subprocess.check_output(CLIP + ["list"], text=True, errors="replace").splitlines()
+    except subprocess.CalledProcessError:
+        return []
+
 
 def decode(line):
     return subprocess.check_output(CLIP + ["decode"], input=line.encode())
+
 
 def mime_type(data):
     if data.startswith(b"\x89PNG"): return "image/png"
@@ -26,11 +32,11 @@ def mime_type(data):
     if data.startswith(b"BM"): return "image/bmp"
     return "text/plain;charset=utf-8"
 
+
 def main():
     STATE.mkdir(parents=True, exist_ok=True)
     CACHE.mkdir(parents=True, exist_ok=True)
     action = sys.argv[1]
-    # Migrate once, retaining the old database untouched.
     old = Path(os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache"))) / "cliphist/db"
     if not DB.exists() and old.is_file():
         import shutil
@@ -42,22 +48,34 @@ def main():
     elif action == "list":
         texts, images = [], []
         for line in entries():
-            if "\t" not in line: continue
+            if "\t" not in line:
+                continue
             cid, preview = line.split("\t", 1)
-            image = preview.startswith("[[ binary data") and any(t in preview.lower() for t in ("png", "jpeg", "jpg", "gif", "webp", "bmp", "image"))
+            image = preview.startswith("[[ binary data") and any(
+                t in preview.lower() for t in ("png", "jpeg", "jpg", "gif", "webp", "bmp", "image")
+            )
             if image:
                 images.append({"id": cid, "meta": preview, "thumb": (CACHE / (cid + ".img")).as_uri()})
             else:
                 texts.append({"id": cid, "preview": preview})
-        print(json.dumps({"texts": texts, "images": images}))
+        print(json.dumps({"texts": texts, "images": images}), flush=True)
     elif action in ("copy", "delete", "thumbnail"):
         cid = sys.argv[2]
         line = next((line for line in entries() if line.split("\t", 1)[0] == cid), None)
-        if line is None: return
+        if line is None:
+            return
         thumbnail = CACHE / (cid + ".img")
         if action == "copy":
             data = decode(line)
-            subprocess.run(["wl-copy", "--type", mime_type(data)], input=data, check=True)
+            # CRITICAL: DEVNULL stdout/stderr + start_new_session so wl-copy daemon never hangs parent Process!
+            subprocess.run(
+                ["wl-copy", "--type", mime_type(data)],
+                input=data,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+                check=True,
+            )
         elif action == "delete":
             subprocess.run(CLIP + ["delete"], input=line.encode(), check=True)
             thumbnail.unlink(missing_ok=True)
@@ -76,8 +94,16 @@ def main():
                 thumbnail.write_bytes(data)
     elif action == "wipe":
         subprocess.run(CLIP + ["wipe"], check=True)
-        for thumbnail in CACHE.glob("*.img"): thumbnail.unlink()
-        subprocess.run(["wl-copy", "--clear"], check=False)
+        for thumbnail in CACHE.glob("*.img"):
+            thumbnail.unlink()
+        subprocess.run(
+            ["wl-copy", "--clear"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            check=False,
+        )
+
 
 if __name__ == "__main__":
     try:

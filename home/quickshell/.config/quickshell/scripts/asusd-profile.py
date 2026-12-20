@@ -1,12 +1,21 @@
 #!/usr/bin/env python3
 """Zero-polling D-Bus listener for asusd platform profile (Quiet / Balanced / Performance)."""
+import ctypes
 import json
 import os
+import signal
 import sys
 
 import dbus
 import dbus.mainloop.glib
 from gi.repository import GLib
+
+
+def set_pdeathsig():
+    try:
+        ctypes.CDLL("libc.so.6").prctl(1, signal.SIGTERM)
+    except Exception:
+        pass
 
 ACPI_PROFILE_PATH = "/sys/firmware/acpi/platform_profile"
 # asusd PlatformProfile uint32 enum (rog-platform ThrottlePolicy)
@@ -38,6 +47,7 @@ def emit(available: bool, profile: str, code: int = -1):
 
 
 def main():
+    set_pdeathsig()
     dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
     try:
         bus = dbus.SystemBus()

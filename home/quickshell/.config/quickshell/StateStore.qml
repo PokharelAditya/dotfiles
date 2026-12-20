@@ -35,6 +35,8 @@ Singleton {
     property string calcLastAnswer: "0"
     property var calcHistory: []
     property int timerDurationSec: 300
+    property string launcherSort: "frequent" // "frequent" | "recent" | "alpha"
+    property var appUsage: ({}) // { [appId]: { count: int, lastOpened: number } }
 
     function _ensureStateDir(): void {
         mkdirProc.exec(["sh", "-c", "umask 077; mkdir -p -- \"$1\" \"$2/clip-thumbs\"; chmod 700 -- \"$1\" \"$2\"", "_", stateDir, cacheDir]);
@@ -77,6 +79,10 @@ Singleton {
                     calcHistory = d.calcHistory;
                 if (typeof d.timerDurationSec === "number" && d.timerDurationSec > 0)
                     timerDurationSec = d.timerDurationSec;
+                if (d.launcherSort === "frequent" || d.launcherSort === "recent" || d.launcherSort === "alpha")
+                    launcherSort = d.launcherSort;
+                if (d.appUsage && typeof d.appUsage === "object" && !Array.isArray(d.appUsage))
+                    appUsage = d.appUsage;
             } catch (e) {
                 console.warn("StateStore: failed to parse state.json:", e);
             }
@@ -108,19 +114,19 @@ Singleton {
             calcExpression: calcExpression,
             calcLastAnswer: calcLastAnswer,
             calcHistory: calcHistory,
-            timerDurationSec: timerDurationSec
+            timerDurationSec: timerDurationSec,
+            launcherSort: launcherSort,
+            appUsage: appUsage
         }, null, 2);
         writeJson(statePath, payload);
     }
 
     function writeJson(targetPath: string, payload: string): void {
-        // Atomic native writes: private histories never enter process arguments.
         if (!_writers[targetPath])
             _writers[targetPath] = writerComponent.createObject(root, { path: targetPath });
         _writers[targetPath].setText(payload);
     }
 
-    // Monitor priority helpers
     function promoteMonitor(name: string): void {
         if (!name || name.length === 0)
             return;
@@ -156,6 +162,26 @@ Singleton {
         saveSoon();
     }
 
+    function setLauncherSort(mode: string): void {
+        if (mode !== "frequent" && mode !== "recent" && mode !== "alpha")
+            return;
+        launcherSort = mode;
+        saveSoon();
+    }
+
+    function recordAppLaunch(appId: string): void {
+        if (!appId)
+            return;
+        const next = Object.assign({}, appUsage);
+        const prev = next[appId] || { count: 0, lastOpened: 0 };
+        next[appId] = {
+            count: (Number(prev.count) || 0) + 1,
+            lastOpened: Date.now()
+        };
+        appUsage = next;
+        saveSoon();
+    }
+
     function addRecentEmoji(emoji: string): void {
         if (!emoji)
             return;
@@ -182,6 +208,7 @@ Singleton {
     }
 
     Component.onCompleted: _ensureStateDir()
+    Component.onDestruction: { if (loaded) saveNow(); }
 
     Component {
         id: writerComponent

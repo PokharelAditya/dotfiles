@@ -27,43 +27,92 @@ Singleton {
         const props = sink.properties ?? ({});
         return [
             props["device.icon-name"] ?? "",
+            props["device.icon_name"] ?? "",
             props["device.form-factor"] ?? "",
+            props["device.form_factor"] ?? "",
             props["device.bus"] ?? "",
+            props["device.api"] ?? "",
+            props["node.name"] ?? "",
+            props["node.description"] ?? "",
+            props["node.nick"] ?? "",
+            props["device.description"] ?? "",
+            props["device.product.name"] ?? "",
             sink.name ?? "",
             sink.description ?? "",
             sink.nickname ?? ""
         ].join(" ").toLowerCase();
     }
 
-    readonly property string audioIcon: {
-        if (!audioReady || muted)
-            return "󰝟";
+    readonly property bool isBluetoothAudio: {
         const hint = audioDeviceHint;
-        if (hint.includes("headset") || hint.includes("hands-free") || hint.includes("handsfree"))
-            return "󰋎";
-        if (hint.includes("headphone") || hint.includes("earphone") || hint.includes("buds") || hint.includes("airpod"))
-            return "󰋋";
-        if (hint.includes("bluez") || hint.includes("bluetooth"))
-            return "󰂯";
+        return hint.includes("bluez") || hint.includes("bluetooth");
+    }
+
+    readonly property bool isExplicitSpeaker: {
+        if (!audioReady)
+            return false;
+        const props = sink.properties ?? ({});
+        const ff = String(props["device.form-factor"] ?? props["device.form_factor"] ?? "").toLowerCase();
+        const ic = String(props["device.icon-name"] ?? props["device.icon_name"] ?? "").toLowerCase();
+        const desc = String(sink.description ?? sink.nickname ?? "").toLowerCase();
+        if (ff === "speaker" || ff === "internal" || ff === "hifi" || ff === "tv")
+            return true;
+        if (ic.includes("speaker") && !ic.includes("headphone") && !ic.includes("headset"))
+            return true;
+        if ((desc.includes("speaker") || desc.includes("soundbar")) && !desc.includes("headphone") && !desc.includes("headset"))
+            return true;
+        return false;
+    }
+
+    // Treat Bluetooth audio outputs (bluez_output.*) as headphones unless explicitly a speaker,
+    // plus any wired/USB headphones, headsets, earbuds, or earphones.
+    readonly property bool isHeadphones: {
+        if (!audioReady)
+            return false;
+        const hint = audioDeviceHint;
+        if (hint.includes("headphone") || hint.includes("headset") || hint.includes("hands-free")
+            || hint.includes("handsfree") || hint.includes("earphone") || hint.includes("earbud")
+            || hint.includes("buds") || hint.includes("airpod") || hint.includes("audio-head"))
+            return true;
+        if (isBluetoothAudio && !isExplicitSpeaker)
+            return true;
+        return false;
+    }
+
+    readonly property string audioDeviceLabel: {
+        if (!audioReady)
+            return "Audio";
+        return sink.nickname || sink.description || (isHeadphones ? "Headphones" : "Speakers");
+    }
+
+    // Proper device-aware icons including distinct muted cut icons:
+    // - Headphones / BT Headphones: 󰋋 (active) / 󰟎 (headphones cut when muted or 0%)
+    // - Speakers: 󰕾 / 󰖀 / 󰕿 (active) / 󰸈 (speaker cut when muted or 0%)
+    readonly property string audioIcon: {
+        if (!audioReady)
+            return "󰸈";
+        if (isHeadphones)
+            return (muted || volume === 0) ? "󰟎" : "󰋋";
+        if (muted || volume === 0)
+            return "󰸈";
         if (volume > 60)
             return "󰕾";
         if (volume > 20)
             return "󰖀";
-        if (volume > 0)
-            return "󰕿";
-        return "󰝟";
+        return "󰕿";
     }
 
     readonly property string micIcon: micMuted ? "󰍭" : "󰍬"
 
-    // Temporary OSD expansion flags (ignoring initial startup bindings)
+    // Track settled startup so initial bindings never flash an OSD pill
     property bool _startupSettled: false
     property int _lastVolume: -1
     property bool _lastMuted: false
-    property bool volumeOsdActive: false
+    property int _lastBrightness: -1
+    property int _pendingBrightnessTarget: -1
 
     Timer {
-        interval: 800
+        interval: 900
         running: true
         onTriggered: {
             root._lastVolume = root.volume;
@@ -78,8 +127,7 @@ Singleton {
             return;
         if (volume !== _lastVolume) {
             _lastVolume = volume;
-            volumeOsdActive = true;
-            volumeOsdTimer.restart();
+            ShellState.triggerVolumeFocus();
         }
     }
 
@@ -88,15 +136,8 @@ Singleton {
             return;
         if (muted !== _lastMuted) {
             _lastMuted = muted;
-            volumeOsdActive = true;
-            volumeOsdTimer.restart();
+            ShellState.triggerVolumeFocus();
         }
-    }
-
-    Timer {
-        id: volumeOsdTimer
-        interval: Settings.osdHoldMs
-        onTriggered: root.volumeOsdActive = false
     }
 
     // Battery (UPower)
@@ -131,12 +172,9 @@ Singleton {
         return result;
     }
 
-    // Backlight (sysfs via FileView + brightnessctl)
+    // Backlight (zero-polling sysfs watch + udevadm netlink fallback via brightnessctl)
     property string backlightDevice: ""
     property int pendingBrightness: 0
-    property bool _brightnessInitialized: false
-    property int _lastBrightness: -1
-    property bool brightnessOsdActive: false
 
     readonly property bool brightnessReady: backlightDevice !== "" && brightnessFile.loaded && maxBrightnessFile.loaded
     readonly property int brightness: {
@@ -155,19 +193,16 @@ Singleton {
     }
 
     onBrightnessChanged: {
-        if (!brightnessReady || !_startupSettled)
+        if (!brightnessReady)
             return;
+        if (!_startupSettled) {
+            _lastBrightness = brightness;
+            return;
+        }
         if (brightness !== _lastBrightness) {
             _lastBrightness = brightness;
-            brightnessOsdActive = true;
-            brightnessOsdTimer.restart();
+            ShellState.triggerBrightnessFocus();
         }
-    }
-
-    Timer {
-        id: brightnessOsdTimer
-        interval: Settings.osdHoldMs
-        onTriggered: root.brightnessOsdActive = false
     }
 
     function duration(seconds: real): string {
@@ -177,9 +212,12 @@ Singleton {
     }
 
     function adjustVolume(steps: int): void {
-        if (!audioReady)
+        if (!audioReady || steps === 0)
             return;
         sink.audio.volume = Math.max(0, Math.min(1, sink.audio.volume + steps * Settings.volumeStep / 100));
+        if (sink.audio.muted && steps > 0)
+            sink.audio.muted = false;
+        ShellState.triggerVolumeFocus();
     }
 
     function setVolumePercent(percent: real): void {
@@ -192,22 +230,36 @@ Singleton {
 
     function toggleMute(microphone: bool): void {
         const node = microphone ? source : sink;
-        if (node?.ready && node.audio)
+        if (node?.ready && node.audio) {
             node.audio.muted = !node.audio.muted;
+            if (!microphone)
+                ShellState.triggerVolumeFocus();
+        }
     }
 
     function adjustBrightness(steps: int): void {
-        if (!brightnessReady)
+        if (!brightnessReady || steps === 0)
             return;
         pendingBrightness += steps;
         brightnessDebounce.restart();
+        ShellState.triggerBrightnessFocus();
     }
 
     function setBrightnessPercent(percent: int): void {
         if (!brightnessReady)
             return;
         const clamped = Math.max(1, Math.min(100, Math.round(percent)));
-        brightnessSetter.exec(["brightnessctl", "--device=" + root.backlightDevice, "set", clamped + "%"]);
+        _pendingBrightnessTarget = clamped;
+        if (!brightnessSetter.running)
+            _flushBrightnessTarget();
+    }
+
+    function _flushBrightnessTarget(): void {
+        if (_pendingBrightnessTarget < 0 || !brightnessReady)
+            return;
+        const target = _pendingBrightnessTarget;
+        _pendingBrightnessTarget = -1;
+        brightnessSetter.exec(["brightnessctl", "--device=" + root.backlightDevice, "set", target + "%"]);
     }
 
     SystemClock {
@@ -231,6 +283,19 @@ Singleton {
         }
     }
 
+    // Event-driven kernel backlight watcher (zero polling, <5ms latency on Fn keys & brightnessctl!)
+    Process {
+        id: backlightWatcher
+        running: root.backlightDevice !== "" && !ShellState.locked
+        command: ["udevadm", "monitor", "--kernel", "--subsystem-match=backlight"]
+        stdout: SplitParser {
+            onRead: line => {
+                if (line.includes("change"))
+                    brightnessFile.reload();
+            }
+        }
+    }
+
     FileView {
         id: brightnessFile
         path: root.backlightDevice ? "/sys/class/backlight/" + root.backlightDevice + "/actual_brightness" : ""
@@ -244,15 +309,8 @@ Singleton {
     }
 
     Timer {
-        interval: 1000
-        repeat: true
-        running: root.backlightDevice !== "" && !ShellState.locked
-        onTriggered: brightnessFile.reload()
-    }
-
-    Timer {
         id: brightnessDebounce
-        interval: 45
+        interval: 35
         onTriggered: {
             if (brightnessSetter.running) {
                 restart();
@@ -269,6 +327,8 @@ Singleton {
         id: brightnessSetter
         onExited: (exitCode, exitStatus) => {
             brightnessFile.reload();
+            if (root._pendingBrightnessTarget >= 0)
+                root._flushBrightnessTarget();
             if (exitCode !== 0)
                 console.warn("Could not change backlight brightness; check brightnessctl permissions.");
         }

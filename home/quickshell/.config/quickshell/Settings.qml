@@ -8,14 +8,16 @@ Singleton {
     readonly property list<string> excludedOutputs: []
     readonly property bool showSpecialWorkspaces: true
 
-    // Slim island bar geometry
-    readonly property int topMargin: 8
-    readonly property int bottomGap: 6
+    // Slim island bar geometry — matched to Hyprland gaps_out (10px) so top gap,
+    // bottom gap to tiled windows, and left/right screen edge gaps are all identical (10px)!
+    readonly property int topMargin: 10
+    readonly property int bottomGap: 0
     readonly property int barHeight: 36
-    readonly property int barReservedHeight: topMargin + barHeight + bottomGap
+    readonly property int barExclusiveHeight: topMargin + barHeight
+    readonly property int barReservedHeight: topMargin + barHeight + 6
     readonly property int islandPaddingX: 10
     readonly property int sectionGap: 10
-    readonly property int edgeMargin: 12
+    readonly property int edgeMargin: 10
 
     // Workspaces
     readonly property int workspaceHeight: 24
@@ -33,7 +35,7 @@ Singleton {
 
     // Expanded island dimensions
     readonly property int launcherWidth: 640
-    readonly property int launcherHeight: 490
+    readonly property int launcherHeight: 500
     readonly property int notificationToastWidth: 420
     readonly property int notificationHistoryWidth: 460
     readonly property int notificationHistoryMaxHeight: 500
@@ -46,21 +48,25 @@ Singleton {
     readonly property int calculatorWidth: 380
     readonly property int calculatorHeight: 450
     readonly property int mediaWidth: 470
-    readonly property int mediaHeight: 280
+    readonly property int mediaHeight: 260
     readonly property int calendarWidth: 500
     readonly property int calendarHeight: 420
     readonly property int weatherWidth: 460
-    readonly property int weatherHeight: 410
+    readonly property int weatherHeight: 396
     readonly property int timerWidth: 490
     readonly property int timerHeight: 500
+    readonly property int perfPanelWidth: 620
+    readonly property int perfPanelHeight: 420
+    readonly property int controlCenterWidth: 470
+    readonly property int controlCenterHeight: 396
 
     // Timings (ms)
-    readonly property int animationDuration: 240
-    readonly property int fastAnimationDuration: 140
+    readonly property int animationDuration: 230
+    readonly property int fastAnimationDuration: 130
     readonly property int osdHoldMs: 1800
     readonly property int trayHoverCloseMs: 320
     readonly property int notificationTimeoutMs: 5000
-    readonly property int tooltipDelay: 550
+    readonly property int tooltipDelay: 450
 
     // Formats & system controls
     readonly property string timeFormat: "h:mm AP"
