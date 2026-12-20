@@ -150,11 +150,11 @@ ShellRoot {
         }
 
         function dismissToast(): void {
-            Notifications.dismissToast();
+            Notifications.dismissToast(true);
         }
 
         function clearToast(): void {
-            Notifications.dismissToast();
+            Notifications.dismissToast(true);
         }
 
         function clearNotifications(): void {
@@ -259,9 +259,21 @@ ShellRoot {
 
         function clearScreenTime(): void { ScreenTimeService.clearAllScreenTime(); }
 
-        // === ASUS Power Profile ===
+        // === ASUS Power Profile & Keyboard Backlight ===
         function cycleProfile(): void {
             ProfileService.cycle();
+        }
+
+        function kbdBacklight(): int {
+            return ProfileService.kbdLevel;
+        }
+
+        function setKbdBacklight(level: int): void {
+            ProfileService.setKbdBacklight(level);
+        }
+
+        function cycleKbdBacklight(): void {
+            ProfileService.cycleKbdBacklight();
         }
 
         // === Diagnostics ===
@@ -285,11 +297,16 @@ ShellRoot {
                 profileAvailable: ProfileService.available,
                 profile: ProfileService.profile,
                 profileIcon: ProfileService.icon,
+                kbdAvailable: ProfileService.kbdAvailable,
+                kbdLevel: ProfileService.kbdLevel,
+                kbdLabel: ProfileService.kbdLabel,
                 audioIcon: Desktop.audioIcon,
                 isHeadphones: Desktop.isHeadphones,
                 mediaPlaying: MediaService.isPlaying,
                 mediaPlayers: MediaService.playerCount,
                 mediaPlayerNames: MediaService.players.map(p => p.identity),
+                mediaAppVolume: MediaService.hasAppVolume ? MediaService.appVolume : null,
+                mediaAppMuted: MediaService.appMuted,
                 visualizerEnabled: StateStore.visualizerEnabled,
                 recording: CaptureService.recording,
                 recorderPid: CaptureService.recorderPid,
@@ -310,7 +327,10 @@ ShellRoot {
                 timerRunning: ScreenTimeService.timerRunning,
                 timerRemaining: ScreenTimeService.timerRemainingSec,
                 batteryPercent: Desktop.batteryPresent ? Desktop.batteryPercent : null,
-                batteryState: Desktop.charging ? "charging" : Desktop.discharging ? "discharging" : "plugged_full",
+                batteryState: Desktop.pluggedFull ? "ac" : Desktop.charging ? "charging" : "discharging",
+                batteryIcon: Desktop.batteryIcon,
+                batteryHealth: Desktop.batteryHealthPercent,
+                batteryTooltip: Desktop.batteryTooltip,
                 brightness: Desktop.brightnessReady ? Desktop.brightness : null,
                 volume: Desktop.audioReady ? Desktop.volume : null,
                 muted: Desktop.muted

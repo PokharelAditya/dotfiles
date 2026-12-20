@@ -4,6 +4,8 @@ import QtQuick
 import ".."
 
 // Dual International (Gregorian AD) & Nepali (Bikram Sambat BS) Calendar Panel!
+// Supports mouse scroll, touchpad horiz/vert swipe (Hyprland natural direction), h/l, Left/Right, q/Esc,
+// with smooth left/right month slide animations!
 FocusScope {
     id: root
 
@@ -13,10 +15,13 @@ FocusScope {
     property int bsYear: 2083
     property int bsMonth: 0 // 0..11
 
-    // BS month-length data checked against nepali-datetime's calendar_bs.csv:
-    // https://github.com/amitgaru2/nepali-datetime/blob/master/nepali_datetime/data/calendar_bs.csv
-    // Supported range: BS 2070..2095. Out-of-range secondary dates show a dash.
-    // Anchor: BS 2070-01-01 (Baisakh 1, 2070) == 2013-04-14 AD (UTC day index)
+    // Month slide transition state
+    property real monthSlideX: 0
+    property real monthOpacity: 1
+    property real wheelAcc: 0
+    property double lastMonthWheelMs: 0
+
+    // BS month-length data checked against nepali-datetime's calendar_bs.csv (BS 2070..2095)
     readonly property var bsTable: ({
         2070: [31, 31, 31, 32, 31, 31, 29, 30, 30, 29, 30, 30],
         2071: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
@@ -61,7 +66,7 @@ FocusScope {
         return Math.floor(Date.UTC(y, m, d) / 86400000);
     }
 
-    readonly property int _bsEpochUtcDay: _utcDay(2013, 3, 14) // 2013-04-14 == BS 2070-01-01
+    readonly property int _bsEpochUtcDay: _utcDay(2013, 3, 14)
 
     function adToBs(y: int, m: int, d: int): var {
         let diff = _utcDay(y, m, d) - _bsEpochUtcDay;
@@ -109,22 +114,55 @@ FocusScope {
     readonly property var todayAd: ({ y: Desktop.date.getFullYear(), m: Desktop.date.getMonth(), d: Desktop.date.getDate() })
     readonly property var todayBs: adToBs(todayAd.y, todayAd.m, todayAd.d)
 
+    function _playMonthSlide(direction: int): void {
+        monthSlideAnim.stop();
+        slideOffsetAnim.from = direction * 38;
+        monthSlideAnim.restart();
+    }
+
+    ParallelAnimation {
+        id: monthSlideAnim
+        NumberAnimation {
+            id: slideOffsetAnim
+            target: root
+            property: "monthSlideX"
+            from: 38
+            to: 0
+            duration: 210
+            easing.type: Easing.OutCubic
+        }
+        NumberAnimation {
+            target: root
+            property: "monthOpacity"
+            from: 0.28
+            to: 1.0
+            duration: 190
+            easing.type: Easing.OutCubic
+        }
+    }
+
     function jumpToday(): void {
+        const changed = (adYear !== todayAd.y || adMonth !== todayAd.m || bsYear !== todayBs.y || bsMonth !== todayBs.m);
         adYear = todayAd.y;
         adMonth = todayAd.m;
         bsYear = todayBs.y;
         bsMonth = todayBs.m;
+        if (changed)
+            _playMonthSlide(0);
     }
 
     function prevMonth(): void {
+        let changed = false;
         if (nepaliMode) {
             if (bsMonth === 0) {
                 if (bsTable[bsYear - 1]) {
                     bsYear -= 1;
                     bsMonth = 11;
+                    changed = true;
                 }
             } else {
                 bsMonth -= 1;
+                changed = true;
             }
         } else {
             if (adMonth === 0) {
@@ -133,18 +171,24 @@ FocusScope {
             } else {
                 adMonth -= 1;
             }
+            changed = true;
         }
+        if (changed)
+            _playMonthSlide(-1);
     }
 
     function nextMonth(): void {
+        let changed = false;
         if (nepaliMode) {
             if (bsMonth === 11) {
                 if (bsTable[bsYear + 1]) {
                     bsYear += 1;
                     bsMonth = 0;
+                    changed = true;
                 }
             } else {
                 bsMonth += 1;
+                changed = true;
             }
         } else {
             if (adMonth === 11) {
@@ -153,7 +197,10 @@ FocusScope {
             } else {
                 adMonth += 1;
             }
+            changed = true;
         }
+        if (changed)
+            _playMonthSlide(1);
     }
 
     // Build 42-cell grid (6 weeks x 7 days) with BOTH primary date & equivalent sub-date!
@@ -226,10 +273,83 @@ FocusScope {
     }
 
     Component.onCompleted: {
-        jumpToday();
+        adYear = todayAd.y;
+        adMonth = todayAd.m;
+        bsYear = todayBs.y;
+        bsMonth = todayBs.m;
         forceActiveFocus();
     }
+
     Keys.onEscapePressed: ShellState.closeOverlay()
+    Keys.onLeftPressed: event => {
+        prevMonth();
+        event.accepted = true;
+    }
+    Keys.onRightPressed: event => {
+        nextMonth();
+        event.accepted = true;
+    }
+    Keys.onPressed: event => {
+        if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
+            return;
+        if (event.key === Qt.Key_Q) {
+            ShellState.closeOverlay();
+            event.accepted = true;
+        } else if (event.key === Qt.Key_H) {
+            prevMonth();
+            event.accepted = true;
+        } else if (event.key === Qt.Key_L) {
+            nextMonth();
+            event.accepted = true;
+        } else if (event.key === Qt.Key_T) {
+            jumpToday();
+            event.accepted = true;
+        }
+    }
+
+    // Whole-panel month wheel handler (Hyprland natural scroll for touchpad, vertical wheel for mouse!)
+    WheelHandler {
+        acceptedDevices: PointerDevice.TouchPad | PointerDevice.Mouse
+        onWheel: event => {
+            const now = Date.now();
+            if (!Desktop.isTouchpadWheel(event)) {
+                const raw = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x;
+                if (now - root.lastMonthWheelMs >= 110) {
+                    root.lastMonthWheelMs = now;
+                    if (raw > 0)
+                        root.prevMonth();
+                    else if (raw < 0)
+                        root.nextMonth();
+                }
+                event.accepted = true;
+                return;
+            }
+            // Touchpad: same natural scroll direction as Hyprland!
+            // Swipe LEFT (dx < 0) or UP (dy < 0) -> Next month
+            // Swipe RIGHT (dx > 0) or DOWN (dy > 0) -> Previous month
+            const px = event.pixelDelta.x;
+            const py = event.pixelDelta.y;
+            const ax = event.angleDelta.x;
+            const ay = event.angleDelta.y;
+            const usePx = (px !== 0 || py !== 0);
+            const dx = usePx ? px : (ax / 3.0);
+            const dy = usePx ? py : (ay / 3.0);
+            const primary = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
+            root.wheelAcc += primary;
+            if (Math.abs(root.wheelAcc) >= 24) {
+                const dir = root.wheelAcc > 0 ? -1 : 1;
+                root.wheelAcc = 0;
+                if (now - root.lastMonthWheelMs >= 200) {
+                    root.lastMonthWheelMs = now;
+                    if (dir > 0)
+                        root.nextMonth();
+                    else
+                        root.prevMonth();
+                }
+            }
+            event.accepted = true;
+        }
+    }
 
     Column {
         anchors.fill: parent
@@ -342,67 +462,75 @@ FocusScope {
             }
         }
 
-        // 6x7 Dual Calendar Grid
-        Grid {
+        // Clipped 6x7 Dual Calendar Grid with smooth horizontal slide animation!
+        Item {
             width: parent.width
-            columns: 7
-            rowSpacing: 4
-            columnSpacing: 0
+            height: 6 * 46 + 5 * 4
+            clip: true
 
-            Repeater {
-                model: root.gridCells
+            Grid {
+                x: root.monthSlideX
+                width: parent.width
+                opacity: root.monthOpacity
+                columns: 7
+                rowSpacing: 4
+                columnSpacing: 0
 
-                Item {
-                    required property var modelData
-                    width: parent.width / 7
-                    height: 46
+                Repeater {
+                    model: root.gridCells
 
-                    Rectangle {
-                        anchors.fill: parent
-                        anchors.margins: 2
-                        radius: 10
-                        color: modelData.isToday
-                            ? Theme.accent
-                            : cellMouse.containsMouse
-                                ? Theme.hover
-                                : Theme.transparent
-                        border.width: modelData.isToday ? 0 : (cellMouse.containsMouse ? 1 : 0)
-                        border.color: Theme.border
+                    Item {
+                        required property var modelData
+                        width: parent.width / 7
+                        height: 46
 
-                        Column {
-                            anchors.centerIn: parent
-                            spacing: 0
-
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: modelData.primary
-                                color: modelData.isToday
-                                    ? Theme.accentText
-                                    : !modelData.inMonth
-                                        ? Qt.alpha(Theme.subtle, 0.45)
-                                        : modelData.isSaturday
-                                            ? Theme.critical
-                                            : Theme.foreground
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 14
-                                font.weight: modelData.isToday ? Font.Bold : Font.Medium
-                            }
-
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: modelData.sub
-                                color: modelData.isToday
-                                    ? Qt.alpha(Theme.accentText, 0.8)
-                                    : Qt.alpha(Theme.subtle, modelData.inMonth ? 0.72 : 0.30)
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 9
-                            }
-                        }
-
-                        MouseArea {
-                            id: cellMouse
+                        Rectangle {
                             anchors.fill: parent
-                            hoverEnabled: true
+                            anchors.margins: 2
+                            radius: 10
+                            color: modelData.isToday
+                                ? Theme.accent
+                                : cellMouse.containsMouse
+                                    ? Theme.hover
+                                    : Theme.transparent
+                            border.width: modelData.isToday ? 0 : (cellMouse.containsMouse ? 1 : 0)
+                            border.color: Theme.border
+
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: 0
+
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: modelData.primary
+                                    color: modelData.isToday
+                                        ? Theme.accentText
+                                        : !modelData.inMonth
+                                            ? Qt.alpha(Theme.subtle, 0.45)
+                                            : modelData.isSaturday
+                                                ? Theme.critical
+                                                : Theme.foreground
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 14
+                                    font.weight: modelData.isToday ? Font.Bold : Font.Medium
+                                }
+
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: modelData.sub
+                                    color: modelData.isToday
+                                        ? Qt.alpha(Theme.accentText, 0.8)
+                                        : Qt.alpha(Theme.subtle, modelData.inMonth ? 0.72 : 0.30)
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 9
+                                }
+                            }
+
+                            MouseArea {
+                                id: cellMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                            }
                         }
                     }
                 }

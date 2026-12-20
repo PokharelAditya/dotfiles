@@ -9,6 +9,12 @@ FocusScope {
 
     Component.onCompleted: forceActiveFocus()
     Keys.onEscapePressed: ShellState.closeOverlay()
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Q && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+            ShellState.closeOverlay();
+            event.accepted = true;
+        }
+    }
 
     readonly property bool hasGpu: PerfService.dgpuAvailable
 
@@ -177,6 +183,8 @@ FocusScope {
                             spacing: 5
                             Text { text: "󰈐"; color: Theme.accent; font.family: Theme.iconFont; font.pixelSize: 13 }
                             Text {
+                                width: Math.max(20, parent.width - 18)
+                                elide: Text.ElideRight
                                 text: PerfService.cpuFan >= 0 ? (PerfService.cpuFan + " RPM (" + PerfService.cpuFanPct + "%)") : "--"
                                 color: Theme.muted
                                 font.family: Theme.fontFamily
@@ -279,6 +287,8 @@ FocusScope {
                             spacing: 5
                             Text { text: "󰈐"; color: Theme.tertiary; font.family: Theme.iconFont; font.pixelSize: 13 }
                             Text {
+                                width: Math.max(20, parent.width - 18)
+                                elide: Text.ElideRight
                                 text: PerfService.gpuFan >= 0 ? (PerfService.gpuFan + " RPM (" + PerfService.gpuFanPct + "%)") : "--"
                                 color: Theme.muted
                                 font.family: Theme.fontFamily
@@ -294,6 +304,8 @@ FocusScope {
                         spacing: 6
                         Text { text: ""; color: Theme.tertiary; font.family: Theme.iconFont; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
                         Text {
+                            width: Math.max(40, parent.width - 19)
+                            elide: Text.ElideRight
                             text: "VRAM " + PerfService.gpuVram + "% · " + PerfService.gpuVramUsedGb.toFixed(1) + " / " + PerfService.gpuVramTotalGb.toFixed(1) + " GiB"
                             color: Theme.muted
                             font.family: Theme.fontFamily

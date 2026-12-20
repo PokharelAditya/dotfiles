@@ -7,8 +7,7 @@ import ".."
 
 // Right side of workspaces (visual order left -> right:
 // [Rec indicator if recording] | Sound icon | Mic icon | ASUS Power Profile |
-// Battery | Divider | Tray hover drawer | Control Center Settings icon)
-// Note: Brightness lives inside Control Center & triggers a sleek focus pill when adjusted!
+// Battery [left=Control Center, right=Power Menu] | Divider | Notifications bell [left=Panel, right=DND] | Tray hover drawer)
 Row {
     id: root
 
@@ -16,6 +15,7 @@ Row {
     height: Settings.workspaceHeight + 4
 
     property bool trayHovered: false
+    property var volWheelState: ({ acc: 0 })
     readonly property bool trayOpen: trayHovered || ShellState.trayMenuOpen
     readonly property bool hasAttentionTray: SystemTray.items.values.some(i => i && i.status === Status.NeedsAttention)
 
@@ -93,7 +93,8 @@ Row {
     }
 
     // 1. Sound Icon (Headphones/BT Headphones or Speakers, with distinct muted cut icons;
-    // Left-click opens audio mixer, Right-click toggles mute, Scroll adjusts volume & triggers focus pill!)
+    // Left-click opens audio mixer, Right-click toggles mute,
+    // Mouse scroll = +/-5%, Touchpad scroll (horiz left=-/right=+, vert up=+/down=-) = +/-1%)
     BarButton {
         id: volumeBtn
         icon: Desktop.audioIcon
@@ -104,6 +105,7 @@ Row {
                 : Theme.foreground
         horizontalPadding: 5
         scrollable: true
+        customWheel: true
         tooltip: Desktop.audioDeviceLabel + "\n" + (Desktop.muted ? "Muted" : (Desktop.volume + "%"))
         onClicked: button => {
             if (button === Qt.LeftButton)
@@ -111,7 +113,11 @@ Row {
             else if (button === Qt.RightButton || button === Qt.MiddleButton)
                 Desktop.toggleMute(false);
         }
-        onScrolled: steps => Desktop.adjustVolume(steps)
+        onWheelEvent: event => {
+            const delta = Desktop.consumeLevelWheel(event, root.volWheelState, Settings.volumeStep, Settings.volumeTouchpadStep, 6);
+            if (delta !== 0)
+                Desktop.adjustVolumeBy(delta);
+        }
     }
 
     // 2. Mic icon ONLY (on/off)
@@ -127,7 +133,7 @@ Row {
         }
     }
 
-    // 3. ASUS Power Profile icon ONLY (via asusd.service D-Bus, click to cycle)
+    // 3. ASUS Power Profile icon (Left-click opens rog-control-center, Right-click cycles mode!)
     BarButton {
         visible: ProfileService.available
         icon: ProfileService.icon
@@ -140,11 +146,16 @@ Row {
         tooltip: "Power Profile · " + ProfileService.label
         onClicked: button => {
             if (button === Qt.LeftButton)
+                ProfileService.openRogControl();
+            else if (button === Qt.RightButton)
                 ProfileService.cycle();
         }
     }
 
-    // 4. Battery (click opens Power Menu)
+    // 4. Battery (Left-click opens Control Center, Right-click opens Power Menu!)
+    // - AC & 100%: Plug icon  (no %)
+    // - AC & <100%: Lightning bolt 󱐋 (no %)
+    // - Discharging: Battery level icon + %
     BarButton {
         visible: Desktop.batteryPresent
         icon: Desktop.batteryIcon
@@ -158,12 +169,14 @@ Row {
         tooltip: Desktop.batteryTooltip
         horizontalPadding: Desktop.discharging ? 7 : 5
         onClicked: button => {
-            if (button === Qt.LeftButton)
+            if (button === Qt.RightButton)
                 ShellState.openPower();
+            else if (button === Qt.LeftButton)
+                ShellState.openControls();
         }
     }
 
-    // Subtle divider before Tray + Control Center
+    // Subtle divider before Notifications + System Tray
     Item {
         width: 7
         height: root.height
@@ -176,7 +189,45 @@ Row {
         }
     }
 
-    // 5. Clean System Tray hover drawer (ONLY tray icons, zero clutter!)
+    // 5. Notifications Bell Icon (immediately left of system tray, after separator!)
+    // Left-click opens Notifications panel, Right-click toggles Do Not Disturb!
+    BarButton {
+        id: notifBtn
+        icon: Notifications.dnd ? "󰂛" : "󰂚"
+        iconColor: ShellState.mode === "notifications"
+            ? Theme.accent
+            : Notifications.dnd
+                ? Theme.subtle
+                : Notifications.unreadCount > 0
+                    ? Theme.foreground
+                    : Theme.muted
+        horizontalPadding: 5
+        tooltip: Notifications.dnd
+            ? "Notifications · DND"
+            : Notifications.unreadCount > 0
+                ? ("Notifications · " + Notifications.unreadCount + " unread")
+                : "Notifications · All read"
+        onClicked: button => {
+            if (button === Qt.RightButton)
+                Notifications.toggleDnd();
+            else if (button === Qt.LeftButton)
+                ShellState.openNotifications();
+        }
+
+        Rectangle {
+            visible: Notifications.unreadCount > 0 && !Notifications.dnd
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.topMargin: 4
+            anchors.rightMargin: 3
+            width: 5
+            height: 5
+            radius: 2.5
+            color: Theme.accent
+        }
+    }
+
+    // 6. Clean System Tray hover drawer (ONLY tray icons, zero clutter!)
     Rectangle {
         id: trayDrawer
         visible: trayWidget.count > 0
@@ -252,38 +303,6 @@ Row {
                     }
                 }
             }
-        }
-    }
-
-    // 6. Single Control Center Settings Icon (opens Control Center box panel!)
-    BarButton {
-        id: controlCenterBtn
-        icon: "󰒓"
-        iconColor: ShellState.mode === "controls"
-            ? Theme.accent
-            : CaptureService.recording
-                ? Theme.recording
-                : Theme.muted
-        horizontalPadding: 6
-        tooltip: "Control Center"
-        onClicked: button => {
-            if (button === Qt.RightButton)
-                ShellState.openNotifications();
-            else if (button === Qt.LeftButton)
-                ShellState.openControls();
-        }
-
-        // Subtle unread notification or recording dot
-        Rectangle {
-            visible: Notifications.unreadCount > 0 || CaptureService.recording
-            anchors.top: parent.top
-            anchors.right: parent.right
-            anchors.topMargin: 4
-            anchors.rightMargin: 4
-            width: 5
-            height: 5
-            radius: 2.5
-            color: CaptureService.recording ? Theme.recording : Theme.accent
         }
     }
 }

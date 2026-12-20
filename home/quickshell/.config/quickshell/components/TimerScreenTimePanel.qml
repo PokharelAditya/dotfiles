@@ -15,6 +15,12 @@ FocusScope {
 
     Component.onCompleted: forceActiveFocus()
     Keys.onEscapePressed: ShellState.closeOverlay()
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Q && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+            ShellState.closeOverlay();
+            event.accepted = true;
+        }
+    }
 
     readonly property bool isScreenTime: ShellState.timerTab === "screentime"
 
@@ -354,6 +360,8 @@ FocusScope {
                     spacing: 4
                     model: ScreenTimeService.stopwatchLaps
 
+                    TouchpadScrollBoost {}
+
                     delegate: Rectangle {
                         required property var modelData
                         width: ListView.view.width
@@ -533,6 +541,8 @@ FocusScope {
                     clip: true
                     spacing: 6
                     model: root.rangeApps
+
+                    TouchpadScrollBoost {}
 
                     delegate: Rectangle {
                         id: appRow

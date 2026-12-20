@@ -5,23 +5,75 @@ import Quickshell.Services.Mpris
 import Quickshell.Widgets
 import ".."
 
-// Expanded Media Panel: dynamic height, filtered active MPRIS players,
-// and full MPRIS controls (play/pause, prev/next, stop, seek ±10s, draggable seek bar,
-// shuffle, loop mode, playback rate, per-player volume, raise/quit app, visualizer toggle).
+// Expanded Media Panel: dynamic height, deduplicated players sorted most-recent-first,
+// per-app PipeWire volume (pavucontrol-style), full MPRIS + keyboard controls.
 FocusScope {
     id: root
 
     property real displayPosition: MediaService.activePlayer?.position ?? 0
     property bool seekingDrag: false
+    property var appVolWheelState: ({ acc: 0 })
 
     readonly property MprisPlayer player: MediaService.activePlayer
     readonly property bool hasSeekBar: MediaService.hasMedia && !!player?.lengthSupported && (player?.length ?? 0) > 0
-    readonly property bool hasPlayerVolume: MediaService.hasMedia && !!player?.volumeSupported
+    readonly property bool hasAppVolume: MediaService.hasMedia && MediaService.hasAppVolume
     readonly property bool hasRateControl: !!player && ((player.maxRate || 1.0) - (player.minRate || 1.0) > 0.01)
     readonly property real desiredHeight: Math.ceil(mainCol.implicitHeight + 32)
 
     Component.onCompleted: forceActiveFocus()
+
     Keys.onEscapePressed: ShellState.closeOverlay()
+    Keys.onTabPressed: event => {
+        MediaService.selectNextPlayer();
+        event.accepted = true;
+    }
+    Keys.onBacktabPressed: event => {
+        MediaService.selectPrevPlayer();
+        event.accepted = true;
+    }
+    Keys.onUpPressed: event => {
+        MediaService.adjustActiveAppVolumeBy(Settings.volumeStep);
+        event.accepted = true;
+    }
+    Keys.onDownPressed: event => {
+        MediaService.adjustActiveAppVolumeBy(-Settings.volumeStep);
+        event.accepted = true;
+    }
+    Keys.onSpacePressed: event => {
+        MediaService.togglePlaying();
+        event.accepted = true;
+    }
+    Keys.onPressed: event => {
+        if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
+            return;
+        if (event.key === Qt.Key_Q) {
+            ShellState.closeOverlay();
+            event.accepted = true;
+        } else if (event.key === Qt.Key_J) {
+            MediaService.next();
+            event.accepted = true;
+        } else if (event.key === Qt.Key_K) {
+            MediaService.previous();
+            event.accepted = true;
+        } else if (event.key === Qt.Key_S) {
+            MediaService.toggleShuffle();
+            event.accepted = true;
+        } else if (event.key === Qt.Key_R) {
+            MediaService.cycleLoopState();
+            event.accepted = true;
+        } else if (event.key === Qt.Key_E) {
+            MediaService.stopPlayer();
+            event.accepted = true;
+        } else if (event.key === Qt.Key_H) {
+            MediaService.seekBy(-10);
+            root.displayPosition = Math.max(0, root.displayPosition - 10);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_L) {
+            MediaService.seekBy(10);
+            root.displayPosition = Math.min(root.player?.length || (root.displayPosition + 10), root.displayPosition + 10);
+            event.accepted = true;
+        }
+    }
 
     // Smooth seek-bar ticker ONLY while this panel is open and playing (zero background overhead!)
     Timer {
@@ -39,7 +91,7 @@ FocusScope {
         function onActivePlayerChanged(): void {
             root.displayPosition = MediaService.activePlayer?.position ?? 0;
         }
-        function onTrackTitleChanged(): void {
+        function onPanelTrackTitleChanged(): void {
             root.displayPosition = MediaService.activePlayer?.position ?? 0;
         }
     }
@@ -54,12 +106,14 @@ FocusScope {
         anchors.topMargin: 16
         spacing: 12
 
-        // Top Row: Filtered Player Switcher Pills + Raise / Visualizer Toggle / Close
+        // Top Row: Filtered Player Switcher Pills (Most Recent First) + Raise / Quit / Viz Toggle
         Item {
+            visible: MediaService.hasMedia
             width: parent.width
             height: 28
 
             Flickable {
+                id: playerFlick
                 anchors.left: parent.left
                 anchors.right: topRightBtns.left
                 anchors.rightMargin: 8
@@ -67,6 +121,8 @@ FocusScope {
                 contentWidth: playerRow.implicitWidth
                 clip: true
                 flickableDirection: Flickable.HorizontalFlick
+
+                TouchpadScrollBoost { horizontal: true }
 
                 Row {
                     id: playerRow
@@ -160,9 +216,10 @@ FocusScope {
                     }
                 }
 
-                // Visualizer permanent toggle button
+                // Visualizer toggle: visible ONLY when media is actively playing; text stays "Viz" (color indicates on/off!)
                 Rectangle {
                     id: vizToggle
+                    visible: MediaService.isPlaying
                     width: vizRow.implicitWidth + 14
                     height: 26
                     radius: 13
@@ -175,7 +232,7 @@ FocusScope {
                         anchors.centerIn: parent
                         spacing: 5
                         Text { text: "󰺢"; color: StateStore.visualizerEnabled ? Theme.accent : Theme.subtle; font.family: Theme.iconFont; font.pixelSize: 13 }
-                        Text { text: StateStore.visualizerEnabled ? "Viz" : "Title"; color: Theme.foreground; font.family: Theme.fontFamily; font.pixelSize: 11; font.weight: Font.Medium }
+                        Text { text: "Viz"; color: StateStore.visualizerEnabled ? Theme.foreground : Theme.muted; font.family: Theme.fontFamily; font.pixelSize: 11; font.weight: Font.Medium }
                     }
 
                     MouseArea {
@@ -187,7 +244,7 @@ FocusScope {
             }
         }
 
-        // Compact Empty State (zero excess empty space!)
+        // Compact Empty State (no Viz option shown when no media!)
         Item {
             visible: !MediaService.hasMedia
             width: parent.width
@@ -231,7 +288,7 @@ FocusScope {
                 Image {
                     id: bigArt
                     anchors.fill: parent
-                    source: MediaService.trackArtUrl
+                    source: MediaService.panelTrackArtUrl
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     visible: status === Image.Ready
@@ -255,7 +312,7 @@ FocusScope {
 
                 Text {
                     width: parent.width
-                    text: MediaService.trackTitle || "Unknown Title"
+                    text: MediaService.panelTrackTitle || "Unknown Title"
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: Theme.foreground
@@ -266,8 +323,8 @@ FocusScope {
 
                 Text {
                     width: parent.width
-                    visible: MediaService.trackArtist !== ""
-                    text: MediaService.trackArtist
+                    visible: MediaService.panelTrackArtist !== ""
+                    text: MediaService.panelTrackArtist
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: Theme.muted
@@ -277,8 +334,8 @@ FocusScope {
 
                 Text {
                     width: parent.width
-                    visible: MediaService.trackAlbum !== ""
-                    text: MediaService.trackAlbum
+                    visible: MediaService.panelTrackAlbum !== ""
+                    text: MediaService.panelTrackAlbum
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: Theme.subtle
@@ -295,13 +352,13 @@ FocusScope {
                         height: 20
                         width: stateLbl.implicitWidth + 12
                         radius: 10
-                        color: MediaService.isPlaying ? Theme.chipActive : Theme.chipSurface
+                        color: MediaService.panelIsPlaying ? Theme.chipActive : Theme.chipSurface
 
                         Text {
                             id: stateLbl
                             anchors.centerIn: parent
-                            text: MediaService.isPlaying ? "Playing" : (root.player?.playbackState === MprisPlaybackState.Stopped ? "Stopped" : "Paused")
-                            color: MediaService.isPlaying ? Theme.accent : Theme.subtle
+                            text: MediaService.panelIsPlaying ? "Playing" : (root.player?.playbackState === MprisPlaybackState.Stopped ? "Stopped" : "Paused")
+                            color: MediaService.panelIsPlaying ? Theme.accent : Theme.subtle
                             font.family: Theme.fontFamily
                             font.pixelSize: 10
                             font.weight: Font.DemiBold
@@ -346,7 +403,7 @@ FocusScope {
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 8
 
-            // Shuffle (when supported)
+            // Shuffle (s)
             Rectangle {
                 visible: !!root.player?.shuffleSupported
                 width: 32; height: 32; radius: 16
@@ -369,7 +426,7 @@ FocusScope {
                 }
             }
 
-            // Seek -10s (when seekable)
+            // Seek -10s (h) — md-rewind_10 (U+F0D2A)
             Rectangle {
                 visible: !!root.player?.canSeek
                 width: 32; height: 32; radius: 16
@@ -393,7 +450,7 @@ FocusScope {
                 }
             }
 
-            // Previous
+            // Previous (k)
             Rectangle {
                 width: 34; height: 34; radius: 17
                 opacity: root.player?.canGoPrevious ? 1.0 : Theme.disabledOpacity
@@ -409,7 +466,7 @@ FocusScope {
                 }
             }
 
-            // Play / Pause
+            // Play / Pause (Space)
             Rectangle {
                 width: 44; height: 34; radius: 17
                 opacity: root.player?.canTogglePlaying ? 1.0 : Theme.disabledOpacity
@@ -418,7 +475,7 @@ FocusScope {
                 Behavior on scale { NumberAnimation { duration: 100 } }
                 Text {
                     anchors.centerIn: parent
-                    text: MediaService.isPlaying ? "󰏤" : "󰐊"
+                    text: MediaService.panelIsPlaying ? "󰏤" : "󰐊"
                     color: Theme.accentText
                     font.family: Theme.iconFont
                     font.pixelSize: 18
@@ -432,7 +489,7 @@ FocusScope {
                 }
             }
 
-            // Stop (when player supports control)
+            // Stop / End media (e)
             Rectangle {
                 visible: !!root.player?.canControl
                 width: 32; height: 34; radius: 16
@@ -453,7 +510,7 @@ FocusScope {
                 }
             }
 
-            // Next
+            // Next (j)
             Rectangle {
                 width: 34; height: 34; radius: 17
                 opacity: root.player?.canGoNext ? 1.0 : Theme.disabledOpacity
@@ -469,14 +526,14 @@ FocusScope {
                 }
             }
 
-            // Seek +10s (when seekable)
+            // Seek +10s (l) — md-fast_forward_10 (U+F0D71)
             Rectangle {
                 visible: !!root.player?.canSeek
                 width: 32; height: 32; radius: 16
                 color: fwdMouse.containsMouse ? Theme.hover : Theme.chipSurface
                 Text {
                     anchors.centerIn: parent
-                    text: "󰴩"
+                    text: "󰵱"
                     color: Theme.muted
                     font.family: Theme.iconFont
                     font.pixelSize: 15
@@ -493,7 +550,7 @@ FocusScope {
                 }
             }
 
-            // Loop State Cycle: None -> Playlist -> Track (when supported)
+            // Loop State Cycle (r): None -> Playlist -> Track
             Rectangle {
                 visible: !!root.player?.loopSupported
                 readonly property int loopMode: root.player?.loopState ?? MprisLoopState.None
@@ -609,50 +666,76 @@ FocusScope {
             }
         }
 
-        // Per-Player MPRIS Volume Slider (only visible when player exposes MPRIS volume!)
+        // Per-App PipeWire Stream Volume Slider (exact same per-app stream as pavucontrol!)
+        // Mouse scroll = +/-5%, Touchpad horizontal (left=-/right=+) or vertical (up=+/down=-) = +/-1%
         Row {
-            visible: root.hasPlayerVolume
+            visible: root.hasAppVolume
             width: parent.width
-            height: 22
+            height: 24
             spacing: 10
 
-            Text {
+            Rectangle {
+                width: 22
+                height: 22
+                radius: 11
                 anchors.verticalCenter: parent.verticalCenter
-                readonly property real vol: root.player?.volume ?? 0
-                text: vol <= 0.01 ? "󰝟" : vol < 0.5 ? "󰖀" : "󰕾"
-                color: Theme.muted
-                font.family: Theme.iconFont
-                font.pixelSize: 14
+                color: appMuteMouse.containsMouse ? Theme.hover : Theme.transparent
+
+                Text {
+                    anchors.centerIn: parent
+                    text: (MediaService.appMuted || MediaService.appVolume === 0)
+                        ? "󰸈"
+                        : MediaService.appVolume < 50 ? "󰖀" : "󰕾"
+                    color: (MediaService.appMuted || MediaService.appVolume === 0) ? Theme.subtle : Theme.tertiary
+                    font.family: Theme.iconFont
+                    font.pixelSize: 14
+                }
+
+                MouseArea {
+                    id: appMuteMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: MediaService.toggleActiveAppMute()
+                }
             }
 
             Item {
                 id: pVolTrack
-                width: parent.width - 62
+                width: Math.max(60, parent.width - 78)
                 height: parent.height
                 anchors.verticalCenter: parent.verticalCenter
+
+                readonly property real ratio: MediaService.appMuted ? 0 : Math.max(0, Math.min(1, MediaService.appVolume / 100.0))
+                property real displayRatio: ratio
+                Behavior on displayRatio {
+                    enabled: !pVolMouse.pressed
+                    NumberAnimation { duration: 75; easing.type: Easing.OutCubic }
+                }
 
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width
-                    height: 5
-                    radius: 2.5
+                    height: pVolMouse.containsMouse || pVolMouse.pressed ? 6 : 5
+                    radius: height / 2
                     color: Theme.sliderTrack
+                    clip: true
 
                     Rectangle {
-                        width: parent.width * Math.max(0, Math.min(1, root.player?.volume ?? 0))
+                        width: parent.width * pVolTrack.displayRatio
                         height: parent.height
-                        radius: 2.5
-                        color: Theme.tertiary
+                        radius: parent.radius
+                        color: MediaService.appMuted ? Theme.subtle : Theme.tertiary
                     }
                 }
 
                 MouseArea {
+                    id: pVolMouse
                     anchors.fill: parent
+                    hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     function applyVol(xPos: real): void {
-                        if (!root.player?.volumeSupported)
-                            return;
-                        root.player.volume = Math.max(0, Math.min(1, xPos / Math.max(1, pVolTrack.width)));
+                        MediaService.setActiveAppVolumePercent(Math.max(0, Math.min(100, (xPos / Math.max(1, pVolTrack.width)) * 100)));
                     }
                     onPressed: event => applyVol(event.x)
                     onPositionChanged: event => {
@@ -660,10 +743,9 @@ FocusScope {
                             applyVol(event.x);
                     }
                     onWheel: event => {
-                        if (!root.player?.volumeSupported)
-                            return;
-                        const delta = event.angleDelta.y > 0 ? 0.05 : -0.05;
-                        root.player.volume = Math.max(0, Math.min(1, (root.player.volume ?? 0) + delta));
+                        const d = Desktop.consumeLevelWheel(event, root.appVolWheelState, Settings.volumeStep, Settings.volumeTouchpadStep, 6);
+                        if (d !== 0)
+                            MediaService.adjustActiveAppVolumeBy(d);
                         event.accepted = true;
                     }
                 }
@@ -671,10 +753,10 @@ FocusScope {
 
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                width: 34
+                width: 36
                 horizontalAlignment: Text.AlignRight
-                text: Math.round((root.player?.volume ?? 0) * 100) + "%"
-                color: Theme.muted
+                text: MediaService.appMuted ? "Mute" : (MediaService.appVolume + "%")
+                color: MediaService.appMuted ? Theme.subtle : Theme.muted
                 font.family: Theme.fontFamily
                 font.pixelSize: 11
                 font.weight: Font.Medium

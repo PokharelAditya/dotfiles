@@ -10,6 +10,7 @@ Rectangle {
 
     required property string outputName
     property real maxWidth: Settings.workspaceMaxWidth
+    property bool compact: false
 
     readonly property HyprlandMonitor monitor: Hyprland.monitors.values.find(m => m.name === outputName) ?? null
     // Strictly one active workspace across ALL monitors: only highlight on the
@@ -37,9 +38,9 @@ Rectangle {
     readonly property var addresses: workspaces.map(w => w.address)
     property double lastScrollMs: 0
 
-    implicitWidth: Math.min(maxWidth, row.implicitWidth + 8)
-    implicitHeight: Settings.workspaceHeight + 4
-    color: Theme.workspaceContainer
+    implicitWidth: Math.min(maxWidth, row.implicitWidth + (compact ? 4 : 8))
+    implicitHeight: compact ? Settings.workspaceHeight : (Settings.workspaceHeight + 4)
+    color: compact ? Theme.transparent : Theme.workspaceContainer
     radius: height / 2
 
     function focusOutput(): void {
@@ -102,10 +103,10 @@ Rectangle {
     Flickable {
         id: view
         anchors.fill: parent
-        anchors.leftMargin: 4
-        anchors.rightMargin: 4
-        anchors.topMargin: 2
-        anchors.bottomMargin: 2
+        anchors.leftMargin: root.compact ? 2 : 4
+        anchors.rightMargin: root.compact ? 2 : 4
+        anchors.topMargin: root.compact ? 0 : 2
+        anchors.bottomMargin: root.compact ? 0 : 2
         contentWidth: row.implicitWidth
         contentHeight: height
         clip: true
@@ -123,7 +124,7 @@ Rectangle {
                 id: buttons
                 model: ScriptModel { values: root.workspaces }
 
-                // Clean two-state workspace pill: active vs inactive (no occupancy dots)
+                // Two-state workspace pill with distinct colors for special workspaces (both active & inactive)
                 Rectangle {
                     id: button
                     required property HyprlandWorkspace modelData
@@ -138,11 +139,19 @@ Rectangle {
                         : Math.max(Settings.workspaceMinWidth, Math.min(96, labelText.implicitWidth + 14))
                     height: view.height
                     radius: height / 2
-                    color: selected
-                        ? Theme.workspaceActive
-                        : mouse.containsMouse
-                            ? Theme.workspaceInactiveHover
-                            : Theme.workspaceInactive
+                    color: special
+                        ? (selected
+                            ? Theme.workspaceSpecialActive
+                            : mouse.containsMouse
+                                ? Theme.workspaceSpecialHover
+                                : Theme.workspaceSpecial)
+                        : (selected
+                            ? Theme.workspaceActive
+                            : mouse.containsMouse
+                                ? Theme.workspaceInactiveHover
+                                : Theme.workspaceInactive)
+                    border.width: (special && !selected) ? 1 : 0
+                    border.color: Theme.workspaceSpecialBorder
                     scale: mouse.pressed ? Theme.pressedScale : 1
 
                     Behavior on width {
@@ -166,11 +175,17 @@ Rectangle {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         horizontalAlignment: Text.AlignHCenter
-                        color: button.selected
-                            ? Theme.workspaceActiveText
-                            : mouse.containsMouse
-                                ? Theme.foreground
-                                : Theme.workspaceInactiveText
+                        color: button.special
+                            ? (button.selected
+                                ? Theme.workspaceSpecialActiveText
+                                : mouse.containsMouse
+                                    ? Theme.foreground
+                                    : Theme.workspaceSpecialText)
+                            : (button.selected
+                                ? Theme.workspaceActiveText
+                                : mouse.containsMouse
+                                    ? Theme.foreground
+                                    : Theme.workspaceInactiveText)
                         font.family: button.special ? Theme.iconFont : Theme.fontFamily
                         font.pixelSize: button.special ? Settings.iconSize - 1 : Settings.fontSize
                         font.weight: button.selected ? Font.Bold : Font.DemiBold

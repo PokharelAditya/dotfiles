@@ -22,14 +22,14 @@ hl.gesture({
 	fingers = 4,
 	direction = "left",
 	action = function()
-		hl.exec_cmd("playerctl pause")
+		hl.exec_cmd("playerctl --player=playerctld pause")
 	end,
 })
 hl.gesture({
 	fingers = 4,
 	direction = "right",
 	action = function()
-		hl.exec_cmd("playerctl play")
+		hl.exec_cmd("playerctl --player=playerctld play")
 	end,
 })
 hl.gesture({
@@ -37,7 +37,7 @@ hl.gesture({
 	direction = "left",
 	mods = MOD,
 	action = function()
-		hl.exec_cmd("playerctl previous")
+		hl.exec_cmd("playerctl --player=playerctld previous")
 	end,
 })
 hl.gesture({
@@ -45,6 +45,6 @@ hl.gesture({
 	direction = "right",
 	mods = MOD,
 	action = function()
-		hl.exec_cmd("playerctl next")
+		hl.exec_cmd("playerctl --player=playerctld next")
 	end,
 })

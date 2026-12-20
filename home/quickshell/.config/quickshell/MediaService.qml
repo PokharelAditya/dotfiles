@@ -4,9 +4,10 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
+import Quickshell.Services.Pipewire
 
-// Zero-polling native MPRIS media controller + battery-friendly on-demand Cava visualizer.
-// Dynamically filters out ghost/empty players (e.g. Brave when Stopped + CanPlay=false + stale artUrl)!
+// Zero-polling native MPRIS media controller + playerctld MRU ordering +
+// per-app PipeWire stream volume (like pavucontrol) + on-demand Cava visualizer.
 Singleton {
     id: root
 
@@ -14,16 +15,39 @@ Singleton {
     property bool explicitlySelected: false
     property var cavaBars: [0, 0, 0, 0, 0, 0, 0, 0]
     property int _filterRev: 0
+    property int _audioStreamRev: 0
+    property var _playerctldOrder: []
+    property var _localActivityTs: ({})
 
-    // Reactively re-evaluate player filter whenever any player starts/stops/clears track!
+    readonly property string orderScriptPath: Qt.resolvedUrl("scripts/mpris-order.py").toString().replace(/^file:\/\//, "")
+
+    function _touchActivity(dbusName: string): void {
+        if (!dbusName || dbusName === "org.mpris.MediaPlayer2.playerctld")
+            return;
+        const next = Object.assign({}, _localActivityTs);
+        next[dbusName] = Date.now();
+        _localActivityTs = next;
+    }
+
+    // Reactively re-evaluate player filter & activity timestamps whenever any player updates
     Instantiator {
         model: Mpris.players.values
         delegate: Connections {
             required property MprisPlayer modelData
             target: modelData
-            function onPlaybackStateChanged(): void { root._filterRev += 1; }
-            function onIsPlayingChanged(): void { root._filterRev += 1; }
-            function onTrackTitleChanged(): void { root._filterRev += 1; }
+            function onPlaybackStateChanged(): void {
+                root._touchActivity(modelData.dbusName);
+                root._filterRev += 1;
+            }
+            function onIsPlayingChanged(): void {
+                if (modelData.isPlaying)
+                    root._touchActivity(modelData.dbusName);
+                root._filterRev += 1;
+            }
+            function onTrackTitleChanged(): void {
+                root._touchActivity(modelData.dbusName);
+                root._filterRev += 1;
+            }
             function onCanPlayChanged(): void { root._filterRev += 1; }
             function onCanPauseChanged(): void { root._filterRev += 1; }
             function onCanTogglePlayingChanged(): void { root._filterRev += 1; }
@@ -33,11 +57,15 @@ Singleton {
     function isValidPlayer(p: MprisPlayer): bool {
         if (!p)
             return false;
+        // CRITICAL: Filter out playerctld proxy bus name so it NEVER shows a duplicate player!
+        const bus = String(p.dbusName || "");
+        if (bus === "org.mpris.MediaPlayer2.playerctld" || bus.endsWith(".playerctld"))
+            return false;
         if (p.isPlaying)
             return true;
         const hasTitle = !!(p.trackTitle && p.trackTitle.trim().length > 0);
         const canDoPlayback = !!(p.canPlay || p.canPause || p.canTogglePlaying);
-        // Filter out stopped/empty browser ghost instances (Chromium/Brave keeps a stale artUrl even when empty!)
+        // Filter out stopped/empty browser ghost instances (Chromium/Brave keeps stale artUrl)
         if (!canDoPlayback && !hasTitle)
             return false;
         if (p.playbackState === MprisPlaybackState.Stopped && !hasTitle)
@@ -45,38 +73,251 @@ Singleton {
         return hasTitle || (canDoPlayback && p.lengthSupported && p.length > 0);
     }
 
+    // Filtered, deduplicated players sorted strictly MOST RECENT FIRST (synced with playerctld!)
     readonly property var players: {
         void _filterRev;
-        return Mpris.players.values.filter(p => isValidPlayer(p));
+        const order = _playerctldOrder;
+        const tsMap = _localActivityTs;
+        const seen = ({});
+        const valid = [];
+        for (const p of Mpris.players.values) {
+            if (!isValidPlayer(p))
+                continue;
+            const key = String(p.dbusName || p.uniqueId || p.identity || "");
+            if (seen[key])
+                continue;
+            seen[key] = true;
+            valid.push(p);
+        }
+        valid.sort((a, b) => {
+            const busA = String(a.dbusName || "");
+            const busB = String(b.dbusName || "");
+            const idxA = order.indexOf(busA);
+            const idxB = order.indexOf(busB);
+            if (idxA !== -1 && idxB !== -1 && idxA !== idxB)
+                return idxA - idxB;
+            if (idxA !== -1 && idxB === -1)
+                return -1;
+            if (idxB !== -1 && idxA === -1)
+                return 1;
+            if (a.isPlaying !== b.isPlaying)
+                return a.isPlaying ? -1 : 1;
+            const tA = tsMap[busA] || 0;
+            const tB = tsMap[busB] || 0;
+            if (tA !== tB)
+                return tB - tA;
+            return String(a.identity || "").localeCompare(String(b.identity || ""));
+        });
+        return valid;
     }
+
     readonly property int playerCount: players.length
     readonly property bool hasMedia: playerCount > 0
 
-    // Prefer an actively playing player; otherwise honor user-selected index or first valid player
+    // Main bar ALWAYS displays the most recent player (players[0]), matching `playerctl --player=playerctld`!
+    readonly property MprisPlayer barPlayer: playerCount > 0 ? players[0] : null
+
+    // Panel active player: defaults to most recent (players[0]), switchable via click or Tab/Shift+Tab
     readonly property MprisPlayer activePlayer: {
         if (playerCount === 0)
             return null;
         if (explicitlySelected && selectedIndex >= 0 && selectedIndex < playerCount)
             return players[selectedIndex];
-        if (selectedIndex >= 0 && selectedIndex < playerCount && players[selectedIndex]?.isPlaying)
-            return players[selectedIndex];
-        const playing = players.find(p => p && p.isPlaying);
-        if (playing)
-            return playing;
-        return players[Math.max(0, Math.min(playerCount - 1, selectedIndex))] ?? players[0];
+        return players[0];
     }
 
-    readonly property bool isPlaying: !!activePlayer?.isPlaying
-    readonly property string trackTitle: activePlayer?.trackTitle || ""
-    readonly property string trackArtist: activePlayer?.trackArtist || ""
-    readonly property string trackAlbum: activePlayer?.trackAlbum || ""
-    readonly property string trackArtUrl: activePlayer?.trackArtUrl || ""
-    readonly property string playerIdentity: activePlayer?.identity || "Media"
+    // Bar-facing properties (always mirror most recent / playerctld!)
+    readonly property bool isPlaying: !!barPlayer?.isPlaying
+    readonly property string trackTitle: barPlayer?.trackTitle || ""
+    readonly property string trackArtist: barPlayer?.trackArtist || ""
+    readonly property string trackAlbum: barPlayer?.trackAlbum || ""
+    readonly property string trackArtUrl: barPlayer?.trackArtUrl || ""
+    readonly property string playerIdentity: barPlayer?.identity || "Media"
+
+    // Panel-facing properties (follow activePlayer!)
+    readonly property bool panelIsPlaying: !!activePlayer?.isPlaying
+    readonly property string panelTrackTitle: activePlayer?.trackTitle || ""
+    readonly property string panelTrackArtist: activePlayer?.trackArtist || ""
+    readonly property string panelTrackAlbum: activePlayer?.trackAlbum || ""
+    readonly property string panelTrackArtUrl: activePlayer?.trackArtUrl || ""
+    readonly property string panelPlayerIdentity: activePlayer?.identity || "Media"
 
     readonly property string bannerText: {
         if (trackTitle && trackArtist)
             return trackTitle + "  —  " + trackArtist;
         return trackTitle || playerIdentity;
+    }
+
+    // === PER-APP PIPEWIRE STREAM VOLUME (same as pavucontrol!) ===
+    // Track ALL PipeWire stream audio nodes (both isSink true/false; filter to Stream/Output/Audio after ready!)
+    readonly property var audioStreamNodes: {
+        const list = [];
+        for (const n of Pipewire.nodes.values) {
+            if (!n || !n.isStream || !n.audio)
+                continue;
+            const nm = String(n.name || "").toLowerCase();
+            if (nm === "cava" || nm.includes("audiorelay"))
+                continue;
+            list.push(n);
+        }
+        return list;
+    }
+
+    PwObjectTracker {
+        objects: root.audioStreamNodes
+    }
+
+    Instantiator {
+        model: root.audioStreamNodes
+        delegate: Connections {
+            required property PwNode modelData
+            target: modelData
+            function onReadyChanged(): void { root._audioStreamRev += 1; }
+            function onPropertiesChanged(): void { root._audioStreamRev += 1; }
+        }
+    }
+
+    Instantiator {
+        model: root.audioStreamNodes
+        delegate: Connections {
+            required property PwNode modelData
+            target: modelData?.audio ?? null
+            function onVolumesChanged(): void { root._audioStreamRev += 1; }
+            function onMutedChanged(): void { root._audioStreamRev += 1; }
+        }
+    }
+
+    function _normToken(s: string): string {
+        return String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    }
+
+    function _streamNodesForPlayer(player: MprisPlayer): var {
+        void _audioStreamRev;
+        if (!player)
+            return [];
+        const bus = String(player.dbusName || "");
+        const busSuffix = bus.replace(/^org\.mpris\.MediaPlayer2\./i, "");
+        const busAppPart = busSuffix.split(".")[0] || "";
+        const pidMatch = bus.match(/instance(\d+)/i);
+        const busPid = pidMatch ? pidMatch[1] : "";
+
+        const pTokens = [];
+        for (const raw of [player.desktopEntry, player.identity, busAppPart]) {
+            const nt = _normToken(raw);
+            if (nt.length >= 2 && !pTokens.includes(nt))
+                pTokens.push(nt);
+            // Also split desktop entries like "brave-browser" -> "brave"
+            const firstWord = _normToken(String(raw || "").split(/[-.\s]/)[0]);
+            if (firstWord.length >= 3 && !pTokens.includes(firstWord))
+                pTokens.push(firstWord);
+        }
+
+        const pidHits = [];
+        const nameHits = [];
+
+        for (const n of audioStreamNodes) {
+            if (!n || !n.ready || !n.audio)
+                continue;
+            const props = n.properties ?? ({});
+            const mclass = String(props["media.class"] || "");
+            if (mclass && mclass !== "Stream/Output/Audio")
+                continue;
+
+            const nPid = String(props["application.process.id"] || "");
+            if (busPid && nPid && busPid === nPid) {
+                pidHits.push(n);
+                continue;
+            }
+
+            const nFields = [
+                props["application.name"] || "",
+                props["application.icon-name"] || "",
+                props["application.process.binary"] || "",
+                n.name || "",
+                n.description || "",
+                n.nickname || ""
+            ];
+            const joinedNorm = nFields.map(f => _normToken(f)).join(" ");
+            const binNorm = _normToken(props["application.process.binary"] || "");
+
+            let matched = false;
+            for (const tok of pTokens) {
+                if (joinedNorm.includes(tok)) {
+                    matched = true;
+                    break;
+                }
+                // Match "chromium"/"chrome" <-> "brave" if binary is brave/chromium
+                if (binNorm.length >= 3 && tok.includes(binNorm)) {
+                    matched = true;
+                    break;
+                }
+            }
+            if (matched)
+                nameHits.push(n);
+        }
+
+        return pidHits.length > 0 ? pidHits : nameHits;
+    }
+
+    readonly property var activeAppNodes: _streamNodesForPlayer(activePlayer)
+    readonly property bool hasAppVolume: activeAppNodes.length > 0
+    readonly property int appVolume: {
+        void _audioStreamRev;
+        if (activeAppNodes.length === 0)
+            return 100;
+        return Math.max(0, Math.min(100, Math.round(activeAppNodes[0].audio.volume * 100)));
+    }
+    readonly property bool appMuted: {
+        void _audioStreamRev;
+        if (activeAppNodes.length === 0)
+            return false;
+        return !!activeAppNodes[0].audio.muted;
+    }
+
+    function _setNodesVolume(nodes: var, pct: real): void {
+        if (!nodes || nodes.length === 0)
+            return;
+        const clamped = Math.max(0, Math.min(100, pct));
+        for (const n of nodes) {
+            if (n?.ready && n.audio) {
+                n.audio.volume = clamped / 100.0;
+                if (n.audio.muted && clamped > 0)
+                    n.audio.muted = false;
+            }
+        }
+        _audioStreamRev += 1;
+    }
+
+    function setActiveAppVolumePercent(pct: real): void {
+        _setNodesVolume(activeAppNodes, pct);
+    }
+
+    function adjustActiveAppVolumeBy(deltaPct: int): void {
+        if (deltaPct === 0 || activeAppNodes.length === 0)
+            return;
+        const cur = Math.round(activeAppNodes[0].audio.volume * 100);
+        _setNodesVolume(activeAppNodes, cur + deltaPct);
+    }
+
+    function toggleActiveAppMute(): void {
+        if (activeAppNodes.length === 0)
+            return;
+        const nextMute = !activeAppNodes[0].audio.muted;
+        for (const n of activeAppNodes) {
+            if (n?.ready && n.audio)
+                n.audio.muted = nextMute;
+        }
+        _audioStreamRev += 1;
+    }
+
+    function adjustBarAppVolumeBy(deltaPct: int): void {
+        if (deltaPct === 0)
+            return;
+        const nodes = _streamNodesForPlayer(barPlayer);
+        if (nodes.length === 0)
+            return;
+        const cur = Math.round(nodes[0].audio.volume * 100);
+        _setNodesVolume(nodes, cur + deltaPct);
     }
 
     readonly property bool visualizerEnabled: StateStore.visualizerEnabled
@@ -116,6 +357,17 @@ Singleton {
         _lastPlayerCount = playerCount;
     }
 
+    // Reset panel selection to most-recent (index 0) whenever MediaPanel opens or closes
+    Connections {
+        target: ShellState
+        function onModeChanged(): void {
+            if (ShellState.mode === "media" || ShellState.mode === "bar") {
+                root.selectedIndex = 0;
+                root.explicitlySelected = false;
+            }
+        }
+    }
+
     function _checkPulse(): void {
         if (!_settled)
             return;
@@ -131,6 +383,38 @@ Singleton {
             selectedIndex = index;
             explicitlySelected = true;
         }
+    }
+
+    function selectNextPlayer(): void {
+        if (playerCount <= 1)
+            return;
+        const cur = players.indexOf(activePlayer);
+        selectedIndex = ((cur >= 0 ? cur : 0) + 1) % playerCount;
+        explicitlySelected = true;
+    }
+
+    function selectPrevPlayer(): void {
+        if (playerCount <= 1)
+            return;
+        const cur = players.indexOf(activePlayer);
+        selectedIndex = ((cur >= 0 ? cur : 0) - 1 + playerCount) % playerCount;
+        explicitlySelected = true;
+    }
+
+    // Bar controls act on barPlayer (most recent / playerctld); panel controls act on activePlayer!
+    function toggleBarPlaying(): void {
+        if (barPlayer?.canTogglePlaying)
+            barPlayer.togglePlaying();
+    }
+
+    function barNext(): void {
+        if (barPlayer?.canGoNext)
+            barPlayer.next();
+    }
+
+    function barPrevious(): void {
+        if (barPlayer?.canGoPrevious)
+            barPlayer.previous();
     }
 
     function togglePlaying(): void {
@@ -217,6 +501,48 @@ Singleton {
     onCavaShouldRunChanged: {
         if (!cavaShouldRun)
             cavaBars = [0, 0, 0, 0, 0, 0, 0, 0];
+    }
+
+    // Single zero-polling playerctld MRU order watcher
+    property bool _cleanedOrderProc: false
+    Process {
+        id: cleanupOrderProc
+        command: ["sh", "-c", "pkill -f 'scripts/mpris-order\\.py' 2>/dev/null || true"]
+        running: true
+        onExited: root._cleanedOrderProc = true
+    }
+
+    Process {
+        id: mprisOrderProc
+        command: ["python3", root.orderScriptPath]
+        running: root._cleanedOrderProc
+        stdout: SplitParser {
+            onRead: data => {
+                const line = data.trim();
+                if (!line)
+                    return;
+                try {
+                    const d = JSON.parse(line);
+                    if (Array.isArray(d.order)) {
+                        root._playerctldOrder = d.order;
+                        if (ShellState.mode !== "media") {
+                            root.selectedIndex = 0;
+                            root.explicitlySelected = false;
+                        }
+                    }
+                } catch (e) {}
+            }
+        }
+        onExited: orderRestartTimer.restart()
+    }
+
+    Timer {
+        id: orderRestartTimer
+        interval: 5000
+        onTriggered: {
+            if (!mprisOrderProc.running)
+                mprisOrderProc.running = true;
+        }
     }
 
     // Ultra-lightweight on-demand Cava process (24fps, 8 bars, stops when paused or disabled!)

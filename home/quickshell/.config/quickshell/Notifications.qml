@@ -15,7 +15,7 @@ Singleton {
 
     property var history: []
     property var activeToast: null
-    property int unreadCount: 0
+    property int toastRevision: 0
     property bool toastPaused: false
     property int _nextUid: 1
     property bool _historyLoaded: false
@@ -25,6 +25,14 @@ Singleton {
 
     readonly property bool dnd: StateStore.dnd
     readonly property int count: history.length
+    readonly property int unreadCount: {
+        let u = 0;
+        for (let i = 0; i < history.length; i++) {
+            if (!history[i].read)
+                u += 1;
+        }
+        return u;
+    }
     readonly property string historyPath: StateStore.stateDir + "/notifications.json"
 
     function cleanText(raw: string): string {
@@ -89,6 +97,7 @@ Singleton {
             summary: item.summary,
             body: item.body,
             urgency: item.urgency ?? 1,
+            read: !!item.read,
             timestamp: item.timestamp
         }));
         StateStore.writeJson(historyPath, JSON.stringify({
@@ -103,11 +112,13 @@ Singleton {
             try {
                 const parsed = JSON.parse(raw);
                 const items = Array.isArray(parsed.items) ? parsed.items : (Array.isArray(parsed) ? parsed : []);
+                const legacyUnread = typeof parsed.unreadCount === "number" ? parsed.unreadCount : 0;
                 let maxUid = root._nextUid;
-                const loaded = items.map(item => {
+                const loaded = items.map((item, idx) => {
                     const uid = Number(item.uid) || maxUid++;
                     if (uid >= maxUid)
                         maxUid = uid + 1;
+                    const isRead = typeof item.read === "boolean" ? item.read : (idx >= legacyUnread);
                     return {
                         uid: uid,
                         id: -uid,
@@ -119,6 +130,7 @@ Singleton {
                         body: String(item.body || ""),
                         urgency: Number(item.urgency ?? 1),
                         resident: false,
+                        read: isRead,
                         timestamp: Number(item.timestamp) || Date.now(),
                         actions: []
                     };
@@ -126,8 +138,6 @@ Singleton {
                 root._nextUid = maxUid;
                 const existingIds = new Set(root.history.map(i => i.uid));
                 root.history = root.history.concat(loaded.filter(i => !existingIds.has(i.uid)));
-                if (typeof parsed.unreadCount === "number")
-                    root.unreadCount = Math.min(root.history.length, Math.max(root.unreadCount, parsed.unreadCount));
             } catch (e) {
                 console.warn("Notifications: failed to load persisted history:", e);
             }
@@ -172,6 +182,10 @@ Singleton {
                 safeActions.push({ idx: i, text: String(act.text || "Open") });
         }
 
+        const isRead = notification.lastGeneration
+            ? (previous ? !!previous.read : true)
+            : (ShellState.mode === "notifications");
+
         const entry = {
             uid: uid,
             id: Number(notification.id) || 0,
@@ -183,6 +197,7 @@ Singleton {
             body: body,
             urgency: Number(notification.urgency ?? 1),
             resident: !!notification.resident,
+            read: isRead,
             timestamp: previous?.timestamp || Date.now(),
             actions: safeActions
         };
@@ -192,12 +207,11 @@ Singleton {
             _saveHistorySoon();
             return;
         }
-        if (ShellState.mode !== "notifications")
-            unreadCount += previous ? 0 : 1;
         _saveHistorySoon();
 
         if (!dnd && !ShellState.locked && !ShellState.modalOpen) {
             activeToast = entry;
+            toastRevision += 1;
             toastTimer.interval = notification.expireTimeout > 0
                 ? Math.max(2500, Math.min(12000, notification.expireTimeout))
                 : Settings.notificationTimeoutMs;
@@ -221,16 +235,16 @@ Singleton {
             body: String(body || ""),
             urgency: Number(NotificationUrgency.Normal),
             resident: false,
+            read: ShellState.mode === "notifications",
             timestamp: Date.now(),
             actions: []
         };
         root.history = [entry].concat(root.history);
-        if (ShellState.mode !== "notifications")
-            root.unreadCount += 1;
         root._saveHistorySoon();
 
         if (!root.dnd && !ShellState.locked && !ShellState.modalOpen) {
             root.activeToast = entry;
+            root.toastRevision += 1;
             toastTimer.interval = Math.max(2000, timeoutMs);
             if (!root.toastPaused)
                 toastTimer.restart();
@@ -238,11 +252,30 @@ Singleton {
         }
     }
 
-    // Instantly clears the currently shown toast and leaves it in history
-    function dismissToast(): void {
+    function markRead(uid: int): void {
+        let changed = false;
+        const next = history.map(item => {
+            if (item.uid === uid && !item.read) {
+                changed = true;
+                return Object.assign({}, item, { read: true });
+            }
+            return item;
+        });
+        if (changed) {
+            history = next;
+            _saveHistorySoon();
+        }
+    }
+
+    // Clears the currently shown toast and leaves it in history.
+    // Manual dismissal (right-click, X button, or IPC dismissToast/clearToast) marks it as read!
+    function dismissToast(markAsRead = false): void {
+        const currentUid = activeToast ? activeToast.uid : -1;
         toastTimer.stop();
         toastPaused = false;
         activeToast = null;
+        if (markAsRead && currentUid >= 0)
+            markRead(currentUid);
         ShellState.closeToast();
     }
 
@@ -256,9 +289,7 @@ Singleton {
         }
         history = history.filter(item => item.uid !== uid);
         if (activeToast && activeToast.uid === uid)
-            dismissToast();
-        if (unreadCount > history.length)
-            unreadCount = history.length;
+            dismissToast(false);
         _saveHistorySoon();
     }
 
@@ -273,15 +304,14 @@ Singleton {
         }
         _liveNotifs = ({});
         history = [];
-        unreadCount = 0;
-        dismissToast();
+        dismissToast(false);
         _saveHistorySoon();
     }
 
     function markAllRead(): void {
         if (unreadCount === 0)
             return;
-        unreadCount = 0;
+        history = history.map(item => item.read ? item : Object.assign({}, item, { read: true }));
         _saveHistorySoon();
     }
 
@@ -293,7 +323,7 @@ Singleton {
         StateStore.dnd = enabled;
         StateStore.saveSoon();
         if (enabled)
-            dismissToast();
+            dismissToast(false);
     }
 
     function invokeAction(uid: int, actionIdx: int): void {
@@ -309,7 +339,7 @@ Singleton {
         if (item && !item.resident)
             dismiss(uid);
         else
-            dismissToast();
+            dismissToast(true);
     }
 
     onToastPausedChanged: {
@@ -353,7 +383,7 @@ Singleton {
     Timer {
         id: toastTimer
         interval: Settings.notificationTimeoutMs
-        onTriggered: root.dismissToast()
+        onTriggered: root.dismissToast(false)
     }
 
     NotificationServer {

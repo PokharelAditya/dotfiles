@@ -5,24 +5,25 @@ import Quickshell
 import Quickshell.Wayland
 import ".."
 
-// Left edge performance bar (CPU usage% & temp, + dGPU usage%, temp, VRAM% if available).
-// Full-width click-through overlay window so the pill physically glides ALL THE WAY
-// from the left edge to the screen center to merge into the expanded PerformancePanel!
+// Left edge performance bar (CPU usage% & temp°C, + dGPU usage%, temp°C, VRAM% if available).
+// Uses the exact same gap restriction (Settings.perfBarGap) and resting bar geometry as PerfBarRight.
 PanelWindow {
     id: root
 
     readonly property bool isMain: ShellState.isMainMonitor(screen?.name ?? "")
     readonly property bool merging: ShellState.mode === "perf"
-    readonly property bool baseEnabled: isMain && ShellState.barsVisible && ShellState.perfBarsVisible && !ShellState.locked
+    readonly property bool baseEnabled: StateStore.loaded && isMain && ShellState.barsVisible && ShellState.perfBarsVisible && !ShellState.locked
 
-    // Use resting bar X when modal/merging so pill width & detailLevel never jump mid-flight!
-    readonly property real refBarLeft: (ShellState.modalOpen || merging) ? ShellState.barX : ShellState.mainBarLeft
-    readonly property real availableWidth: Math.max(0, refBarLeft - Settings.edgeMargin - 10)
-    readonly property real fullWidth: PerfService.dgpuAvailable ? 268 : 112
-    readonly property real mediumWidth: PerfService.dgpuAvailable ? 206 : 112
-    readonly property real compactWidth: PerfService.dgpuAvailable ? 132 : 70
+    readonly property real screenW: (screen && screen.width > 0) ? screen.width : ShellState.mainScreenWidth
+    // Always track resting bar left edge so focus pills (media/volume/toast) & panels never cause CPU%/GPU% flicker!
+    readonly property real availableWidth: Math.max(0, ShellState.mainBarLeft - Settings.edgeMargin - Settings.perfBarGap)
 
-    // 2 = full (CPU %+temp, GPU %+temp+vram), 1 = medium (drop vram), 0 = compact (temps only), -1 = hidden
+    // Natural tight thresholds matching actual rendered content with °C (and no temp icon at detailLevel 0!)
+    readonly property real fullWidth: PerfService.dgpuAvailable ? 242 : 104
+    readonly property real mediumWidth: PerfService.dgpuAvailable ? 188 : 104
+    readonly property real compactWidth: PerfService.dgpuAvailable ? 116 : 62
+
+    // 2 = full (CPU %+temp°C, GPU %+temp°C+vram), 1 = medium (drop vram), 0 = compact (<icon> <temp°C> only), -1 = hidden
     readonly property int detailLevel: {
         if (availableWidth >= fullWidth)
             return 2;
@@ -52,7 +53,6 @@ PanelWindow {
             slideIn = false;
             revealFadeAnim.stop();
             if (merging && baseEnabled && detailLevel >= 0) {
-                // Keep pill opaque while flying across to center, then fade smoothly as it tucks into PerformancePanel!
                 mergeFadeAnim.restart();
                 hideTimer.interval = 340;
             } else {
@@ -102,7 +102,6 @@ PanelWindow {
     implicitHeight: Settings.barReservedHeight
     color: Theme.transparent
     WlrLayershell.namespace: "quickshell-island"
-    // Stay in Top layer so during merge it smoothly tucks under Island's Overlay PerformancePanel!
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
@@ -120,19 +119,17 @@ PanelWindow {
     Rectangle {
         id: pill
         readonly property real restX: Settings.edgeMargin
-        readonly property real centerX: Math.round((root.width - width) / 2)
+        readonly property real centerX: Math.round((root.screenW - width) / 2)
 
-        // Glide ALL THE WAY to screen center when merging into PerformancePanel; slide off left edge when toggled off!
         x: root.slideIn
             ? restX
             : root.lastHideWasMerge
                 ? centerX
                 : -(width + 24)
         y: Settings.topMargin
-        width: Math.min(Math.max(44, root.availableWidth), Math.max(44, contentRow.implicitWidth + 22))
+        width: Math.min(Math.max(44, root.availableWidth), Math.max(44, contentRow.implicitWidth + 20))
         height: Settings.barHeight
         radius: height / 2
-        // Keep dark glass Theme.panel always so hover NEVER blinks transparent!
         color: Theme.panel
         border.width: 1
         border.color: pillMouse.containsMouse ? Theme.borderStrong : Theme.border
@@ -149,7 +146,6 @@ PanelWindow {
             ColorAnimation { duration: Settings.fastAnimationDuration }
         }
 
-        // Smooth hover highlight overlay (never replaces Theme.panel opacity!)
         Rectangle {
             anchors.fill: parent
             radius: parent.radius
@@ -173,7 +169,7 @@ PanelWindow {
             anchors.centerIn: parent
             spacing: 8
 
-            // CPU Stats (Fastfetch CPU icon  + usage% + temp icon  + temp°)
+            // CPU Stats: full = <> <usage%> <> <temp°C>, compact = <> <temp°C>
             Row {
                 spacing: 4
                 anchors.verticalCenter: parent.verticalCenter
@@ -197,6 +193,7 @@ PanelWindow {
                 }
 
                 Text {
+                    visible: root.detailLevel >= 1
                     text: ""
                     color: PerfService.cpuTemp >= 85 ? Theme.critical : PerfService.cpuTemp >= 70 ? Theme.warning : Theme.subtle
                     font.family: Theme.iconFont
@@ -205,7 +202,7 @@ PanelWindow {
                 }
 
                 Text {
-                    text: PerfService.cpuTemp + "°"
+                    text: PerfService.cpuTemp + "°C"
                     color: PerfService.cpuTemp >= 85 ? Theme.critical : PerfService.cpuTemp >= 70 ? Theme.warning : Theme.muted
                     font.family: Theme.fontFamily
                     font.pixelSize: Settings.smallFontSize + 1
@@ -223,7 +220,7 @@ PanelWindow {
                 anchors.verticalCenter: parent.verticalCenter
             }
 
-            // dGPU Stats (hidden completely if MUX/dGPU is off/unavailable!)
+            // dGPU Stats: full = <󰢮> <usage%> <> <temp°C> <> <vram%>, compact = <󰢮> <temp°C>
             Row {
                 visible: PerfService.dgpuAvailable
                 spacing: 4
@@ -248,6 +245,7 @@ PanelWindow {
                 }
 
                 Text {
+                    visible: root.detailLevel >= 1
                     text: ""
                     color: PerfService.gpuTemp >= 82 ? Theme.critical : PerfService.gpuTemp >= 70 ? Theme.warning : Theme.subtle
                     font.family: Theme.iconFont
@@ -256,7 +254,7 @@ PanelWindow {
                 }
 
                 Text {
-                    text: PerfService.gpuTemp + "°"
+                    text: PerfService.gpuTemp + "°C"
                     color: PerfService.gpuTemp >= 82 ? Theme.critical : PerfService.gpuTemp >= 70 ? Theme.warning : Theme.muted
                     font.family: Theme.fontFamily
                     font.pixelSize: Settings.smallFontSize + 1
@@ -264,7 +262,6 @@ PanelWindow {
                     anchors.verticalCenter: parent.verticalCenter
                 }
 
-                // VRAM icon (same Fastfetch memory icon ) + %
                 Text {
                     visible: root.detailLevel >= 2
                     text: ""

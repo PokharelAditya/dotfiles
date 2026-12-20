@@ -20,6 +20,12 @@ FocusScope {
 
     Component.onCompleted: forceActiveFocus()
     Keys.onEscapePressed: ShellState.closeOverlay()
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Q && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+            ShellState.closeOverlay();
+            event.accepted = true;
+        }
+    }
 
     Column {
         anchors.fill: parent
@@ -173,6 +179,8 @@ FocusScope {
                 spacing: 8
                 boundsBehavior: Flickable.StopAtBounds
                 model: Notifications.history
+
+                TouchpadScrollBoost {}
 
                 delegate: Rectangle {
                     id: card

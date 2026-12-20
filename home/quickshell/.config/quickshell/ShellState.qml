@@ -26,6 +26,7 @@ Singleton {
     property int mediaPulseRevision: 0
     property int volumeFocusRevision: 0
     property int brightnessFocusRevision: 0
+    property int kbdFocusRevision: 0
 
     // Live main bar geometry (for LockScreen morphing + responsive side performance bars!)
     property real barX: 790
@@ -242,6 +243,10 @@ Singleton {
 
     function triggerBrightnessFocus(): void {
         brightnessFocusRevision += 1;
+    }
+
+    function triggerKbdFocus(): void {
+        kbdFocusRevision += 1;
     }
 
     function lockScreen(): void {

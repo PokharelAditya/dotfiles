@@ -311,6 +311,12 @@ FocusScope {
     }
 
     Keys.onEscapePressed: ShellState.closeOverlay()
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Q && !searchInput.activeFocus && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+            ShellState.closeOverlay();
+            event.accepted = true;
+        }
+    }
     Keys.onUpPressed: moveSelection(-1)
     Keys.onDownPressed: moveSelection(1)
     Keys.onTabPressed: event => {
@@ -578,6 +584,8 @@ FocusScope {
                 boundsBehavior: Flickable.StopAtBounds
                 model: root.filteredItems
                 currentIndex: root.currentIndex
+
+                TouchpadScrollBoost {}
 
                 delegate: Item {
                     id: delegateRoot

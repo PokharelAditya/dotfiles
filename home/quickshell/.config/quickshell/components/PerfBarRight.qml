@@ -6,27 +6,25 @@ import Quickshell.Wayland
 import ".."
 
 // Right edge performance bar (left -> right: CPU fan RPM, GPU fan RPM [if dGPU available], Memory %).
-// Full-width click-through overlay window so the pill physically glides ALL THE WAY
-// from the right edge to the screen center to merge into the expanded PerformancePanel!
+// Uses the exact same gap restriction (Settings.perfBarGap) and screen width calculation as PerfBarLeft.
 PanelWindow {
     id: root
 
     readonly property bool isMain: ShellState.isMainMonitor(screen?.name ?? "")
     readonly property bool merging: ShellState.mode === "perf"
-    readonly property bool baseEnabled: isMain && ShellState.barsVisible && ShellState.perfBarsVisible && !ShellState.locked
+    readonly property bool baseEnabled: StateStore.loaded && isMain && ShellState.barsVisible && ShellState.perfBarsVisible && !ShellState.locked
 
     readonly property bool hasCpuFan: PerfService.cpuFan >= 0
     readonly property bool hasGpuFan: PerfService.dgpuAvailable && PerfService.gpuFan >= 0
     readonly property bool hasAnyFan: hasCpuFan || hasGpuFan
 
-    // Use resting bar Right when modal/merging so pill width & detailLevel never jump mid-flight!
-    readonly property real screenW: root.width > 0 ? root.width : ShellState.mainScreenWidth
-    readonly property real refBarRight: (ShellState.modalOpen || merging) ? (ShellState.barX + ShellState.barWidth) : ShellState.mainBarRight
-    readonly property real availableWidth: Math.max(0, (screenW - Settings.edgeMargin) - refBarRight - 10)
+    // Always use the output's true logical width (NEVER root.width, which defaults to ~100px while hidden and causes a deadlock!)
+    readonly property real screenW: (screen && screen.width > 0) ? screen.width : ShellState.mainScreenWidth
+    readonly property real availableWidth: Math.max(0, (screenW - Settings.edgeMargin) - ShellState.mainBarRight - Settings.perfBarGap)
 
-    readonly property real fullWidth: (hasCpuFan ? 66 : 0) + (hasGpuFan ? 62 : 0) + 66 + 22
-    readonly property real mediumWidth: (hasCpuFan ? 50 : 0) + (hasGpuFan ? 46 : 0) + 60 + 18
-    readonly property real compactWidth: 74
+    readonly property real fullWidth: (hasCpuFan ? 58 : 0) + (hasGpuFan ? 56 : 0) + (hasAnyFan ? 16 : 0) + 56 + 18
+    readonly property real mediumWidth: (hasCpuFan ? 46 : 0) + (hasGpuFan ? 44 : 0) + (hasAnyFan ? 14 : 0) + 54 + 16
+    readonly property real compactWidth: 66
 
     // 2 = full RPM + mem%, 1 = compact k-RPM + mem%, 0 = mem% only, -1 = hidden
     readonly property int detailLevel: {
@@ -131,20 +129,18 @@ PanelWindow {
 
     Rectangle {
         id: pill
-        readonly property real restX: root.width - width - Settings.edgeMargin
-        readonly property real centerX: Math.round((root.width - width) / 2)
+        readonly property real restX: root.screenW - width - Settings.edgeMargin
+        readonly property real centerX: Math.round((root.screenW - width) / 2)
 
-        // Glide ALL THE WAY to screen center when merging into PerformancePanel; slide off right edge when toggled off!
         x: root.slideIn
             ? restX
             : root.lastHideWasMerge
                 ? centerX
-                : (root.width + 24)
+                : (root.screenW + 24)
         y: Settings.topMargin
-        width: Math.min(Math.max(54, root.availableWidth), Math.max(54, contentRow.implicitWidth + 22))
+        width: Math.min(Math.max(54, root.availableWidth), Math.max(54, contentRow.implicitWidth + 20))
         height: Settings.barHeight
         radius: height / 2
-        // Keep dark glass Theme.panel always so hover NEVER blinks transparent!
         color: Theme.panel
         border.width: 1
         border.color: pillMouse.containsMouse ? Theme.borderStrong : Theme.border
@@ -161,7 +157,6 @@ PanelWindow {
             ColorAnimation { duration: Settings.fastAnimationDuration }
         }
 
-        // Smooth hover highlight overlay (never replaces Theme.panel opacity!)
         Rectangle {
             anchors.fill: parent
             radius: parent.radius
@@ -185,7 +180,7 @@ PanelWindow {
             anchors.centerIn: parent
             spacing: 8
 
-            // CPU Fan RPM (left of GPU fan & memory)
+            // CPU Fan RPM
             Row {
                 visible: root.detailLevel >= 1 && root.hasCpuFan
                 spacing: 4
@@ -209,7 +204,7 @@ PanelWindow {
                 }
             }
 
-            // GPU Fan RPM (only shown when dGPU is available!)
+            // GPU Fan RPM (only when dGPU is available)
             Row {
                 visible: root.detailLevel >= 1 && root.hasGpuFan
                 spacing: 4
@@ -242,7 +237,7 @@ PanelWindow {
                 anchors.verticalCenter: parent.verticalCenter
             }
 
-            // Memory usage % (Fastfetch memory icon , always shown even in compact mode!)
+            // Memory usage %
             Row {
                 spacing: 5
                 anchors.verticalCenter: parent.verticalCenter

@@ -5,7 +5,7 @@ import Quickshell.Widgets
 import ".."
 
 // Left side of workspaces (visual order left -> right:
-// Weather icon | Date & Time [symmetrical auto-expand when media not playing] | Media [spinning art + cava/marquee])
+// Weather icon | Date & Time [left=Calendar, right=Timer] | Media [spinning art + cava/marquee])
 Row {
     id: root
 
@@ -28,9 +28,8 @@ Row {
     }
 
     // 2. Date & Time Pill
-    // - When media is NOT playing (visualizer/title hidden): date/week stays EXPANDED by default for symmetry!
-    // - When media IS playing: date/week shrinks cleanly, and still expands smoothly on hover!
-    // - Clicking opens the Dual International + Nepali Calendar!
+    // - Left-click: Dual International + Nepali Calendar
+    // - Right-click: Timer / Stopwatch / Screen Time panel
     Rectangle {
         id: clockPill
         implicitWidth: clockRow.implicitWidth + 14
@@ -95,8 +94,14 @@ Row {
             id: clockMouse
             anchors.fill: parent
             hoverEnabled: true
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
             cursorShape: Qt.PointingHandCursor
-            onClicked: ShellState.openCalendar()
+            onClicked: event => {
+                if (event.button === Qt.RightButton)
+                    ShellState.openTimer("timer");
+                else
+                    ShellState.openCalendar();
+            }
         }
 
         Hint {
@@ -120,10 +125,10 @@ Row {
         }
     }
 
-    // 3. Media Pill (immediately left of Workspaces)
-    // - Playing: spinning circular album art + Cava visualizer (or scrolling title marquee if visualizer off)
-    // - Paused/inactive: non-spinning circular album art/icon ONLY
-    // - Click: opens expanded Media Panel with all players & controls
+    // 3. Media Pill (immediately left of Workspaces, synced to most recent player / playerctld!)
+    // - Left-click: Media Panel | Right/Middle-click: Play/Pause
+    // - Vertical scroll (mouse & touchpad Hyprland direction): Prev/Next track
+    // - Horizontal touchpad swipe (+/-1%) or Shift+mouse scroll (+/-5%): Per-app PipeWire volume!
     Rectangle {
         id: mediaPill
         visible: MediaService.hasMedia
@@ -189,22 +194,26 @@ Row {
                 }
             }
 
-            // Visualizer OR Scrolling Title Marquee (equivalent width to Date/Week for symmetry!)
+            // Visualizer (tight width with no excess gap!) OR Scrolling Title Marquee
             ExpandableSlot {
                 expanded: MediaService.isPlaying
-                contentWidth: dateRow.implicitWidth
+                contentWidth: MediaService.visualizerEnabled
+                    ? (cavaRow.implicitWidth + 9)
+                    : dateRow.implicitWidth
 
                 Item {
-                    width: dateRow.implicitWidth
+                    width: MediaService.visualizerEnabled
+                        ? (cavaRow.implicitWidth + 9)
+                        : dateRow.implicitWidth
                     height: root.height
 
-                    // A) Cava Visualizer (when visualizer enabled)
+                    // A) Cava Visualizer (tight right spacing next to Workspaces!)
                     Row {
                         id: cavaRow
                         visible: MediaService.visualizerEnabled
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: parent.left
-                        anchors.leftMargin: 8
+                        anchors.leftMargin: 7
                         spacing: 3
                         height: 16
 
@@ -234,7 +243,7 @@ Row {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: parent.left
                         anchors.leftMargin: 7
-                        width: dateRow.implicitWidth - 9
+                        width: Math.max(40, dateRow.implicitWidth - 9)
                         height: root.height
                         clip: true
 
@@ -286,24 +295,70 @@ Row {
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
             cursorShape: Qt.PointingHandCursor
-            property double lastWheelMs: 0
+            property double lastTrackWheelMs: 0
+            property real tpTrackAcc: 0
+            property var appVolWheelState: ({ acc: 0 })
+
             onClicked: event => {
                 if (event.button === Qt.MiddleButton || event.button === Qt.RightButton)
-                    MediaService.togglePlaying();
+                    MediaService.toggleBarPlaying();
                 else
                     ShellState.openMedia();
             }
+
             onWheel: event => {
-                const now = Date.now();
-                if (now - lastWheelMs < 180) {
+                const isTp = Desktop.isTouchpadWheel(event);
+                const shiftHeld = !!(event.modifiers & Qt.ShiftModifier);
+                const ax = event.angleDelta.x;
+                const ay = event.angleDelta.y;
+                const px = event.pixelDelta.x;
+                const py = event.pixelDelta.y;
+                const isHorizontal = Math.abs(px !== 0 || py !== 0 ? px : ax) > Math.abs(px !== 0 || py !== 0 ? py : ay);
+
+                // Horizontal touchpad swipe OR Shift+scroll controls THIS app's PipeWire volume!
+                if (shiftHeld || isHorizontal) {
+                    if (!isTp) {
+                        const raw = ay !== 0 ? ay : ax;
+                        if (raw > 0)
+                            MediaService.adjustBarAppVolumeBy(Settings.volumeStep);
+                        else if (raw < 0)
+                            MediaService.adjustBarAppVolumeBy(-Settings.volumeStep);
+                    } else {
+                        const d = Desktop.consumeLevelWheel(event, appVolWheelState, Settings.volumeStep, Settings.volumeTouchpadStep, 6);
+                        if (d !== 0)
+                            MediaService.adjustBarAppVolumeBy(d);
+                    }
                     event.accepted = true;
                     return;
                 }
-                lastWheelMs = now;
-                if (event.angleDelta.y > 0)
-                    MediaService.previous();
-                else if (event.angleDelta.y < 0)
-                    MediaService.next();
+
+                // Vertical scroll: same direction as Hyprland for prev/next track!
+                // (Mouse up / Touchpad fingers down => angleDelta.y > 0 => Previous)
+                // (Mouse down / Touchpad fingers up => angleDelta.y < 0 => Next)
+                const now = Date.now();
+                if (!isTp) {
+                    if (now - lastTrackWheelMs >= 180) {
+                        lastTrackWheelMs = now;
+                        if (ay > 0)
+                            MediaService.barPrevious();
+                        else if (ay < 0)
+                            MediaService.barNext();
+                    }
+                } else {
+                    const dy = py !== 0 ? py : (ay / 3.0);
+                    tpTrackAcc += dy;
+                    if (Math.abs(tpTrackAcc) >= 20) {
+                        const dir = tpTrackAcc > 0 ? 1 : -1;
+                        tpTrackAcc = 0;
+                        if (now - lastTrackWheelMs >= 260) {
+                            lastTrackWheelMs = now;
+                            if (dir > 0)
+                                MediaService.barPrevious();
+                            else
+                                MediaService.barNext();
+                        }
+                    }
+                }
                 event.accepted = true;
             }
         }

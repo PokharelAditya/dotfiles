@@ -56,6 +56,12 @@ FocusScope {
     }
 
     Keys.onEscapePressed: ShellState.closeOverlay()
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Q && !searchInput.activeFocus && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+            ShellState.closeOverlay();
+            event.accepted = true;
+        }
+    }
 
     Column {
         anchors.fill: parent
@@ -82,7 +88,7 @@ FocusScope {
                     Rectangle {
                         required property var modelData
                         readonly property bool active: ShellState.clipboardTab === modelData.id
-                        width: tabRow.implicitWidth + 18
+                        width: tabRow.implicitWidth + 14
                         height: 28
                         radius: 14
                         color: active ? Theme.chipActive : tabHover.containsMouse ? Theme.hover : Theme.chipSurface
@@ -319,6 +325,8 @@ FocusScope {
                 spacing: 6
                 model: root.filteredTexts
 
+                TouchpadScrollBoost {}
+
                 delegate: Rectangle {
                     id: textCard
                     required property var modelData
@@ -405,6 +413,8 @@ FocusScope {
                 cellWidth: Math.floor(width / 3)
                 cellHeight: 118
                 model: ClipboardService.imageItems
+
+                TouchpadScrollBoost {}
 
                 delegate: Item {
                     id: imgCell
@@ -525,6 +535,8 @@ FocusScope {
                     clip: true
                     flickableDirection: Flickable.HorizontalFlick
 
+                    TouchpadScrollBoost { horizontal: true }
+
                     Row {
                         id: recentRow
                         spacing: 4
@@ -569,6 +581,8 @@ FocusScope {
                 clip: true
                 flickableDirection: Flickable.HorizontalFlick
 
+                TouchpadScrollBoost { horizontal: true }
+
                 Row {
                     id: catRow
                     spacing: 5
@@ -612,6 +626,8 @@ FocusScope {
                 cellWidth: Math.floor(width / 10)
                 cellHeight: 42
                 model: root.filteredEmojis
+
+                TouchpadScrollBoost {}
 
                 delegate: Item {
                     id: eCell

@@ -25,6 +25,12 @@ FocusScope {
 
     Component.onCompleted: Qt.callLater(() => exprInput.forceActiveFocus())
     Keys.onEscapePressed: ShellState.closeOverlay()
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Q && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+            ShellState.closeOverlay();
+            event.accepted = true;
+        }
+    }
 
     // Safe recursive-descent math evaluator (no eval!)
     function evaluateExpression(raw: string): var {
@@ -269,6 +275,15 @@ FocusScope {
                     Keys.onReturnPressed: root.commit()
                     Keys.onEnterPressed: root.commit()
                     Keys.onEscapePressed: ShellState.closeOverlay()
+                    Keys.onPressed: event => {
+                        if (event.key === Qt.Key_Q && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+                            const before = text.slice(0, cursorPosition).toLowerCase();
+                            if (!before.endsWith("s")) {
+                                ShellState.closeOverlay();
+                                event.accepted = true;
+                            }
+                        }
+                    }
                 }
 
                 Item {
@@ -378,6 +393,8 @@ FocusScope {
                 clip: true
                 spacing: 4
                 model: StateStore.calcHistory
+
+                TouchpadScrollBoost {}
 
                 delegate: Rectangle {
                     id: histRow

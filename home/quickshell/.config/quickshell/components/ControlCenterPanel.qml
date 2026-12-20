@@ -5,15 +5,25 @@ import Quickshell
 import ".."
 
 // Expanded Control Center Panel:
-// Replaces cluttering icons beside the system tray with a clean tools grid
-// plus two large horizontal sliders for Volume and Brightness.
+// Large horizontal sliders for Volume, Brightness, and Keyboard Backlight (asusd)
+// plus clean 3x3 tools grid.
 FocusScope {
     id: root
+
+    property var volWheelState: ({ acc: 0 })
+    property var brightWheelState: ({ acc: 0 })
+    property var kbdWheelState: ({ acc: 0 })
 
     readonly property real desiredHeight: Math.ceil(mainCol.implicitHeight + 32)
 
     Component.onCompleted: forceActiveFocus()
     Keys.onEscapePressed: ShellState.closeOverlay()
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Q && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+            ShellState.closeOverlay();
+            event.accepted = true;
+        }
+    }
 
     readonly property var tools: [
         {
@@ -52,7 +62,7 @@ FocusScope {
             id: "notifications",
             icon: Notifications.dnd ? "󰂛" : "󰂚",
             label: "Notifications",
-            sub: Notifications.count > 0 ? (Notifications.count + " saved") : "All clear",
+            sub: Notifications.unreadCount > 0 ? (Notifications.unreadCount + " unread") : "All read",
             active: Notifications.unreadCount > 0,
             danger: false
         },
@@ -198,7 +208,7 @@ FocusScope {
             }
         }
 
-        // === LARGE HORIZONTAL SLIDERS (Volume & Brightness) ===
+        // === LARGE HORIZONTAL SLIDERS (Volume, Brightness & Keyboard Backlight) ===
         Column {
             width: parent.width
             spacing: 8
@@ -215,22 +225,20 @@ FocusScope {
                 clip: true
 
                 readonly property real ratio: Desktop.muted ? 0 : Math.max(0, Math.min(1, Desktop.volume / 100.0))
+                property real displayRatio: ratio
+                Behavior on displayRatio {
+                    enabled: !volDragArea.pressed
+                    NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                }
 
-                // Filled track bar
                 Rectangle {
                     anchors.left: parent.left
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
-                    width: parent.width * volSliderCard.ratio
+                    width: parent.width * volSliderCard.displayRatio
                     radius: 13
                     color: Desktop.muted ? Qt.alpha(Theme.subtle, 0.16) : Qt.alpha(Theme.accent, 0.28)
 
-                    Behavior on width {
-                        enabled: !volDragArea.pressed
-                        NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
-                    }
-
-                    // Subtle accent edge indicator
                     Rectangle {
                         visible: parent.width > 8 && !Desktop.muted
                         anchors.right: parent.right
@@ -243,7 +251,6 @@ FocusScope {
                     }
                 }
 
-                // Drag / Click / Scroll interaction on slider track (leaving left mute & right mixer buttons clickable!)
                 MouseArea {
                     id: volDragArea
                     anchors.fill: parent
@@ -251,10 +258,8 @@ FocusScope {
                     anchors.rightMargin: 36
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    property real wheelRem: 0
 
                     function apply(xPos: real): void {
-                        // Map across full slider width cleanly
                         const pct = Math.max(0, Math.min(100, (xPos / Math.max(1, width)) * 100));
                         Desktop.setVolumePercent(pct);
                     }
@@ -265,17 +270,13 @@ FocusScope {
                             apply(event.x);
                     }
                     onWheel: event => {
-                        wheelRem += event.angleDelta.y / 120;
-                        const steps = Math.trunc(wheelRem);
-                        if (steps !== 0) {
-                            wheelRem -= steps;
-                            Desktop.adjustVolume(steps);
-                        }
+                        const d = Desktop.consumeLevelWheel(event, root.volWheelState, Settings.volumeStep, Settings.volumeTouchpadStep, 6);
+                        if (d !== 0)
+                            Desktop.adjustVolumeBy(d);
                         event.accepted = true;
                     }
                 }
 
-                // Left Mute Toggle Button
                 Rectangle {
                     anchors.left: parent.left
                     anchors.leftMargin: 6
@@ -302,7 +303,6 @@ FocusScope {
                     }
                 }
 
-                // Label
                 Text {
                     anchors.left: parent.left
                     anchors.leftMargin: 42
@@ -314,7 +314,6 @@ FocusScope {
                     font.weight: Font.DemiBold
                 }
 
-                // Percentage
                 Text {
                     anchors.right: mixerBtn.left
                     anchors.rightMargin: 8
@@ -326,7 +325,6 @@ FocusScope {
                     font.weight: Font.Bold
                 }
 
-                // Open Audio Mixer Button
                 Rectangle {
                     id: mixerBtn
                     anchors.right: parent.right
@@ -358,7 +356,7 @@ FocusScope {
                 }
             }
 
-            // 2. Brightness Large Horizontal Slider (visible when backlight is available)
+            // 2. Display Brightness Large Horizontal Slider
             Rectangle {
                 id: brightSliderCard
                 visible: Desktop.brightnessReady
@@ -371,19 +369,19 @@ FocusScope {
                 clip: true
 
                 readonly property real ratio: Math.max(0, Math.min(1, Desktop.brightness / 100.0))
+                property real displayRatio: ratio
+                Behavior on displayRatio {
+                    enabled: !brightDragArea.pressed
+                    NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                }
 
                 Rectangle {
                     anchors.left: parent.left
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
-                    width: parent.width * brightSliderCard.ratio
+                    width: parent.width * brightSliderCard.displayRatio
                     radius: 13
                     color: Qt.alpha(Theme.warning, 0.24)
-
-                    Behavior on width {
-                        enabled: !brightDragArea.pressed
-                        NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
-                    }
 
                     Rectangle {
                         visible: parent.width > 8
@@ -402,7 +400,6 @@ FocusScope {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    property real wheelRem: 0
 
                     function apply(xPos: real): void {
                         const pct = Math.max(1, Math.min(100, Math.round((xPos / Math.max(1, width)) * 100)));
@@ -415,17 +412,13 @@ FocusScope {
                             apply(event.x);
                     }
                     onWheel: event => {
-                        wheelRem += event.angleDelta.y / 120;
-                        const steps = Math.trunc(wheelRem);
-                        if (steps !== 0) {
-                            wheelRem -= steps;
-                            Desktop.adjustBrightness(steps);
-                        }
+                        const d = Desktop.consumeLevelWheel(event, root.brightWheelState, Settings.brightnessStep, Settings.brightnessTouchpadStep, 6);
+                        if (d !== 0)
+                            Desktop.adjustBrightnessBy(d);
                         event.accepted = true;
                     }
                 }
 
-                // Brightness Icon
                 Text {
                     anchors.left: parent.left
                     anchors.leftMargin: 13
@@ -453,6 +446,104 @@ FocusScope {
                     anchors.verticalCenter: parent.verticalCenter
                     text: Desktop.brightness + "%"
                     color: Theme.foreground
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Settings.fontSize
+                    font.weight: Font.Bold
+                }
+            }
+
+            // 3. Keyboard Backlight Slider (via asusd Aura D-Bus!)
+            Rectangle {
+                id: kbdSliderCard
+                visible: ProfileService.kbdAvailable
+                width: parent.width
+                height: 42
+                radius: 14
+                color: Theme.inputSurface
+                border.width: 1
+                border.color: kbdDragArea.containsMouse || kbdDragArea.pressed ? Theme.borderStrong : Theme.border
+                clip: true
+
+                readonly property real ratio: ProfileService.kbdMax > 0
+                    ? Math.max(0, Math.min(1, ProfileService.kbdLevel / ProfileService.kbdMax))
+                    : 0
+                property real displayRatio: ratio
+                Behavior on displayRatio {
+                    enabled: !kbdDragArea.pressed
+                    NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                }
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: parent.width * kbdSliderCard.displayRatio
+                    radius: 13
+                    color: Qt.alpha(Theme.tertiary, 0.24)
+
+                    Rectangle {
+                        visible: parent.width > 8
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.rightMargin: 5
+                        width: 3
+                        height: 18
+                        radius: 1.5
+                        color: Theme.tertiary
+                    }
+                }
+
+                MouseArea {
+                    id: kbdDragArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+
+                    function apply(xPos: real): void {
+                        const frac = Math.max(0, Math.min(1, xPos / Math.max(1, width)));
+                        ProfileService.setKbdBacklight(Math.round(frac * ProfileService.kbdMax));
+                    }
+
+                    onPressed: event => apply(event.x)
+                    onPositionChanged: event => {
+                        if (pressed)
+                            apply(event.x);
+                    }
+                    onWheel: event => {
+                        const d = Desktop.consumeLevelWheel(event, root.kbdWheelState, 1, 1, 22);
+                        if (d !== 0)
+                            ProfileService.adjustKbdBacklight(d > 0 ? 1 : -1);
+                        event.accepted = true;
+                    }
+                }
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 13
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: ProfileService.kbdIcon
+                    color: ProfileService.kbdLevel > 0 ? Theme.tertiary : Theme.subtle
+                    font.family: Theme.iconFont
+                    font.pixelSize: 16
+                }
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 42
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Keyboard Backlight"
+                    color: Theme.foreground
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Settings.fontSize
+                    font.weight: Font.DemiBold
+                }
+
+                Text {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: ProfileService.kbdLabel
+                    color: ProfileService.kbdLevel > 0 ? Theme.foreground : Theme.subtle
                     font.family: Theme.fontFamily
                     font.pixelSize: Settings.fontSize
                     font.weight: Font.Bold

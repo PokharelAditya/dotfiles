@@ -12,12 +12,64 @@ Singleton {
     // Clock
     readonly property date date: clock.date
 
+    // === UNIFIED MOUSE / TOUCHPAD WHEEL HELPERS ===
+    // Hyprland setup: mouse (natural_scroll=false, scroll_factor=2),
+    // touchpad (natural_scroll=true, scroll_factor=0.25).
+    function isTouchpadWheel(event: var): bool {
+        if (!event)
+            return false;
+        if (event.pixelDelta && (event.pixelDelta.x !== 0 || event.pixelDelta.y !== 0))
+            return true;
+        if (event.phase !== undefined && event.phase !== Qt.NoScrollPhase)
+            return true;
+        const ax = Math.abs(event.angleDelta?.x ?? 0);
+        const ay = Math.abs(event.angleDelta?.y ?? 0);
+        if ((ax > 0 && ax % 120 !== 0) || (ay > 0 && ay % 120 !== 0))
+            return true;
+        return false;
+    }
+
+    // For Volume / Brightness / Kbd Backlight / App Volume:
+    // - Mouse: 1 notch = +/- mouseStep (scroll UP = +, scroll DOWN = -)
+    // - Touchpad horizontal: left swipe (dx < 0) = -, right swipe (dx > 0) = +
+    // - Touchpad vertical: opposite of Hyprland natural scroll -> up swipe (dy < 0) = +, down swipe (dy > 0) = -
+    function consumeLevelWheel(event: var, state: var, mouseStep: int, tpStep: int, tpThreshold: real): int {
+        if (!event)
+            return 0;
+        if (!isTouchpadWheel(event)) {
+            const raw = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x;
+            if (raw > 0)
+                return mouseStep;
+            if (raw < 0)
+                return -mouseStep;
+            return 0;
+        }
+        const px = event.pixelDelta?.x ?? 0;
+        const py = event.pixelDelta?.y ?? 0;
+        const ax = event.angleDelta?.x ?? 0;
+        const ay = event.angleDelta?.y ?? 0;
+        const usePx = (px !== 0 || py !== 0);
+        const dx = usePx ? px : ax;
+        const dy = usePx ? py : ay;
+        const signed = Math.abs(dx) >= Math.abs(dy) ? dx : -dy;
+        if (signed === 0)
+            return 0;
+        const thresh = usePx ? tpThreshold : (tpThreshold * 3.0);
+        state.acc = (state.acc || 0) + signed;
+        const steps = Math.trunc(state.acc / thresh);
+        if (steps !== 0) {
+            state.acc -= steps * thresh;
+            return steps * tpStep;
+        }
+        return 0;
+    }
+
     // Audio (PipeWire)
     readonly property PwNode sink: Pipewire.defaultAudioSink
     readonly property PwNode source: Pipewire.defaultAudioSource
     readonly property bool audioReady: !!sink?.ready && !!sink?.audio
     readonly property bool micReady: !!source?.ready && !!source?.audio
-    readonly property int volume: audioReady ? Math.round(sink.audio.volume * 100) : 0
+    readonly property int volume: audioReady ? Math.max(0, Math.min(100, Math.round(sink.audio.volume * 100))) : 0
     readonly property bool muted: audioReady && sink.audio.muted
     readonly property bool micMuted: micReady && source.audio.muted
 
@@ -64,8 +116,6 @@ Singleton {
         return false;
     }
 
-    // Treat Bluetooth audio outputs (bluez_output.*) as headphones unless explicitly a speaker,
-    // plus any wired/USB headphones, headsets, earbuds, or earphones.
     readonly property bool isHeadphones: {
         if (!audioReady)
             return false;
@@ -110,6 +160,9 @@ Singleton {
     property bool _lastMuted: false
     property int _lastBrightness: -1
     property int _pendingBrightnessTarget: -1
+    property int _maxBrightness: 100
+    property bool brightnessReady: false
+    property int brightness: 0
 
     Timer {
         interval: 900
@@ -140,21 +193,40 @@ Singleton {
         }
     }
 
-    // Battery (UPower)
+    // === BATTERY (UPower + accurate sysfs health fallback) ===
     readonly property UPowerDevice battery: UPower.devices.values.find(d => d.isLaptopBattery && d.isPresent) ?? UPower.displayDevice
     readonly property bool batteryPresent: !!battery?.ready && battery.isPresent
-    readonly property int batteryPercent: batteryPresent ? Math.round(battery.percentage * 100) : 0
+    readonly property int batteryPercent: batteryPresent ? Math.max(0, Math.min(100, Math.round(battery.percentage * 100))) : 0
     readonly property bool onBattery: UPower.onBattery
-    readonly property bool charging: batteryPresent && battery.state === UPowerDeviceState.Charging
-    readonly property bool pluggedFull: batteryPresent && !onBattery && !charging
-    readonly property bool discharging: batteryPresent && onBattery && !charging
+    readonly property bool acConnected: batteryPresent && !onBattery
+    // Exact 3 states:
+    // 1) Plug icon ONLY when AC connected AND 100% -> "AC"
+    // 2) Lightning bolt icon ONLY when AC connected AND < 100% -> "Charging"
+    // 3) Battery level icons + % ONLY when AC not connected -> "Discharging"
+    readonly property bool pluggedFull: acConnected && batteryPercent >= 100
+    readonly property bool charging: acConnected && batteryPercent < 100
+    readonly property bool discharging: batteryPresent && !acConnected
     readonly property bool batteryCritical: discharging && batteryPercent <= Settings.criticalBattery
 
+    readonly property string batteryNativePath: batteryPresent ? String(battery.nativePath || "BAT1") : ""
+    property int _sysBatteryHealth: -1
+
+    readonly property int batteryHealthPercent: {
+        if (batteryPresent && battery.healthSupported && battery.healthPercentage > 0) {
+            const raw = battery.healthPercentage;
+            // UPower Capacity is 0..100 (e.g. 79.1181), while some bindings normalize to 0..1
+            const pct = raw > 1.0 ? raw : (raw * 100.0);
+            if (pct > 0 && pct <= 120)
+                return Math.round(pct);
+        }
+        return _sysBatteryHealth;
+    }
+
     readonly property string batteryIcon: {
-        if (charging)
-            return "󰂄";
         if (pluggedFull)
             return "";
+        if (charging)
+            return "󱐋";
         const icons = ["󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"];
         return icons[Math.max(0, Math.min(9, Math.floor(batteryPercent / 10)))];
     }
@@ -162,27 +234,41 @@ Singleton {
     readonly property string batteryTooltip: {
         if (!batteryPresent)
             return "Battery unavailable";
-        const state = charging ? "Charging" : discharging ? "On battery" : "Plugged in (Full)";
-        const seconds = charging ? battery.timeToFull : battery.timeToEmpty;
-        let result = state + " · " + batteryPercent + "%";
+        const stateWord = pluggedFull ? "AC" : charging ? "Charging" : "Discharging";
+        const seconds = charging ? battery.timeToFull : discharging ? battery.timeToEmpty : 0;
+        let result = stateWord + " · " + batteryPercent + "%";
         if (seconds > 0)
             result += "\n" + duration(seconds) + (charging ? " until full" : " remaining");
-        if (battery.healthSupported)
-            result += "\nHealth · " + Math.round(battery.healthPercentage * 100) + "%";
+        if (batteryHealthPercent > 0)
+            result += "\nHealth · " + batteryHealthPercent + "%";
         return result;
     }
 
-    // Backlight (zero-polling sysfs watch + udevadm netlink fallback via brightnessctl)
-    property string backlightDevice: ""
-    property int pendingBrightness: 0
-
-    readonly property bool brightnessReady: backlightDevice !== "" && brightnessFile.loaded && maxBrightnessFile.loaded
-    readonly property int brightness: {
-        if (!brightnessReady)
-            return 0;
-        const maximum = Number(maxBrightnessFile.text().trim());
-        return maximum > 0 ? Math.max(0, Math.min(100, Math.round(Number(brightnessFile.text().trim()) * 100 / maximum))) : 0;
+    // Sysfs fallback for battery health (charge_full/charge_full_design or energy_full/energy_full_design)
+    Process {
+        id: batHealthProbe
+        running: root.batteryNativePath !== ""
+        command: [
+            "sh", "-c",
+            "p=\"/sys/class/power_supply/$1\"; " +
+            "if [ -r \"$p/charge_full\" ] && [ -r \"$p/charge_full_design\" ]; then " +
+            "  awk -v f=\"$(cat \"$p/charge_full\")\" -v d=\"$(cat \"$p/charge_full_design\")\" 'BEGIN{if(d>0) printf \"%d\", (f*100/d)+0.5}'; " +
+            "elif [ -r \"$p/energy_full\" ] && [ -r \"$p/energy_full_design\" ]; then " +
+            "  awk -v f=\"$(cat \"$p/energy_full\")\" -v d=\"$(cat \"$p/energy_full_design\")\" 'BEGIN{if(d>0) printf \"%d\", (f*100/d)+0.5}'; " +
+            "fi",
+            "_", root.batteryNativePath
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const v = parseInt(text.trim(), 10);
+                if (!isNaN(v) && v > 0 && v <= 120)
+                    root._sysBatteryHealth = v;
+            }
+        }
     }
+
+    // === BACKLIGHT (zero-polling udevadm watcher, zero drop-to-0 on reload!) ===
+    property string backlightDevice: ""
 
     readonly property string brightnessIcon: {
         if (brightness <= 25)
@@ -192,15 +278,35 @@ Singleton {
         return "󰃠";
     }
 
-    onBrightnessChanged: {
-        if (!brightnessReady)
+    function _parseBrightness(): void {
+        if (!backlightDevice)
             return;
-        if (!_startupSettled) {
-            _lastBrightness = brightness;
+        const maxStr = maxBrightnessFile.text().trim();
+        const curStr = brightnessFile.text().trim();
+        if (maxStr !== "") {
+            const parsedMax = Number(maxStr);
+            if (!isNaN(parsedMax) && parsedMax > 0)
+                _maxBrightness = parsedMax;
+        }
+        if (curStr === "" || _maxBrightness <= 0)
+            return;
+        const curVal = Number(curStr);
+        if (isNaN(curVal))
+            return;
+        const nextPct = Math.max(0, Math.min(100, Math.round(curVal * 100 / _maxBrightness)));
+        const wasReady = brightnessReady;
+        brightnessReady = true;
+        // Ignore stale sysfs reads while an optimistic target write is still queued/running
+        if (_pendingBrightnessTarget >= 0 || brightnessDebounce.running)
+            return;
+        if (nextPct !== brightness)
+            brightness = nextPct;
+        if (!wasReady || !_startupSettled) {
+            _lastBrightness = nextPct;
             return;
         }
-        if (brightness !== _lastBrightness) {
-            _lastBrightness = brightness;
+        if (nextPct !== _lastBrightness) {
+            _lastBrightness = nextPct;
             ShellState.triggerBrightnessFocus();
         }
     }
@@ -211,13 +317,18 @@ Singleton {
         return hours > 0 ? hours + "h " + (minutes % 60) + "m" : minutes + "m";
     }
 
-    function adjustVolume(steps: int): void {
-        if (!audioReady || steps === 0)
+    function adjustVolumeBy(deltaPct: int): void {
+        if (!audioReady || deltaPct === 0)
             return;
-        sink.audio.volume = Math.max(0, Math.min(1, sink.audio.volume + steps * Settings.volumeStep / 100));
-        if (sink.audio.muted && steps > 0)
+        const nextPct = Math.max(0, Math.min(100, Math.round(sink.audio.volume * 100) + deltaPct));
+        sink.audio.volume = nextPct / 100.0;
+        if (sink.audio.muted && deltaPct > 0)
             sink.audio.muted = false;
         ShellState.triggerVolumeFocus();
+    }
+
+    function adjustVolume(steps: int): void {
+        adjustVolumeBy(steps * Settings.volumeStep);
     }
 
     function setVolumePercent(percent: real): void {
@@ -237,18 +348,30 @@ Singleton {
         }
     }
 
-    function adjustBrightness(steps: int): void {
-        if (!brightnessReady || steps === 0)
+    function adjustBrightnessBy(deltaPct: int): void {
+        if (!brightnessReady || deltaPct === 0)
             return;
-        pendingBrightness += steps;
-        brightnessDebounce.restart();
+        const base = _pendingBrightnessTarget >= 0 ? _pendingBrightnessTarget : brightness;
+        const next = Math.max(1, Math.min(100, base + deltaPct));
+        if (next !== brightness)
+            brightness = next;
+        _lastBrightness = brightness;
+        _pendingBrightnessTarget = next;
         ShellState.triggerBrightnessFocus();
+        brightnessDebounce.restart();
+    }
+
+    function adjustBrightness(steps: int): void {
+        adjustBrightnessBy(steps * Settings.brightnessStep);
     }
 
     function setBrightnessPercent(percent: int): void {
         if (!brightnessReady)
             return;
         const clamped = Math.max(1, Math.min(100, Math.round(percent)));
+        if (clamped !== brightness)
+            brightness = clamped;
+        _lastBrightness = clamped;
         _pendingBrightnessTarget = clamped;
         if (!brightnessSetter.running)
             _flushBrightnessTarget();
@@ -283,15 +406,19 @@ Singleton {
         }
     }
 
-    // Event-driven kernel backlight watcher (zero polling, <5ms latency on Fn keys & brightnessctl!)
+    // Event-driven kernel backlight + keyboard LED watcher (zero polling, <5ms latency on Fn keys!)
     Process {
         id: backlightWatcher
-        running: root.backlightDevice !== "" && !ShellState.locked
-        command: ["udevadm", "monitor", "--kernel", "--subsystem-match=backlight"]
+        running: !ShellState.locked && (root.backlightDevice !== "" || ProfileService.kbdAvailable)
+        command: ["udevadm", "monitor", "--kernel", "--subsystem-match=backlight", "--subsystem-match=leds"]
         stdout: SplitParser {
             onRead: line => {
-                if (line.includes("change"))
+                if (!line.includes("change"))
+                    return;
+                if (line.includes("(backlight)") && root.backlightDevice !== "")
                     brightnessFile.reload();
+                else if (line.includes("(leds)") && line.includes("kbd_backlight"))
+                    ProfileService.refreshKbdFromSysfs();
             }
         }
     }
@@ -300,12 +427,14 @@ Singleton {
         id: brightnessFile
         path: root.backlightDevice ? "/sys/class/backlight/" + root.backlightDevice + "/actual_brightness" : ""
         printErrors: false
+        onLoaded: root._parseBrightness()
     }
 
     FileView {
         id: maxBrightnessFile
         path: root.backlightDevice ? "/sys/class/backlight/" + root.backlightDevice + "/max_brightness" : ""
         printErrors: false
+        onLoaded: root._parseBrightness()
     }
 
     Timer {
@@ -316,19 +445,18 @@ Singleton {
                 restart();
                 return;
             }
-            const change = root.pendingBrightness * Settings.brightnessStep;
-            root.pendingBrightness = 0;
-            if (change !== 0)
-                brightnessSetter.exec(["brightnessctl", "--device=" + root.backlightDevice, "--min-value=1", "set", Math.abs(change) + (change > 0 ? "%+" : "%-")]);
+            root._flushBrightnessTarget();
         }
     }
 
     Process {
         id: brightnessSetter
         onExited: (exitCode, exitStatus) => {
-            brightnessFile.reload();
-            if (root._pendingBrightnessTarget >= 0)
+            if (root._pendingBrightnessTarget >= 0) {
                 root._flushBrightnessTarget();
+                return;
+            }
+            brightnessFile.reload();
             if (exitCode !== 0)
                 console.warn("Could not change backlight brightness; check brightnessctl permissions.");
         }

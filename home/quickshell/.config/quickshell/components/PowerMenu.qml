@@ -40,6 +40,11 @@ FocusScope {
     Keys.onEnterPressed: trigger(actions[selectedIndex].id)
     Keys.onSpacePressed: trigger(actions[selectedIndex].id)
     Keys.onPressed: event => {
+        if (event.key === Qt.Key_Q && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+            ShellState.closeOverlay();
+            event.accepted = true;
+            return;
+        }
         if (event.key >= Qt.Key_1 && event.key <= Qt.Key_5) {
             const idx = event.key - Qt.Key_1;
             trigger(actions[idx].id);

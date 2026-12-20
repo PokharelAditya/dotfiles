@@ -18,6 +18,7 @@ Singleton {
     readonly property int islandPaddingX: 10
     readonly property int sectionGap: 10
     readonly property int edgeMargin: 10
+    readonly property int perfBarGap: 10
 
     // Workspaces
     readonly property int workspaceHeight: 24
@@ -71,8 +72,10 @@ Singleton {
     // Formats & system controls
     readonly property string timeFormat: "h:mm AP"
     readonly property string dateFormat: "ddd, d MMM"
-    readonly property int volumeStep: 2
-    readonly property int brightnessStep: 5
+    readonly property int volumeStep: 5
+    readonly property int volumeTouchpadStep: 1
+    readonly property int brightnessStep: 10
+    readonly property int brightnessTouchpadStep: 1
     readonly property int criticalBattery: 20
 
     // Directories (outside ~/.config/quickshell!)
@@ -80,6 +83,7 @@ Singleton {
     readonly property string videosDir: (Quickshell.env("HOME") || "/home/adityaarch") + "/Videos"
 
     readonly property list<string> audioMixerCommand: ["pavucontrol"]
+    readonly property list<string> rogControlCommand: ["rog-control-center"]
     readonly property list<string> terminalCommand: ["kitty"]
     readonly property list<string> logoutCommand: ["hyprshutdown"]
     readonly property list<string> hibernateCommand: ["systemctl", "hibernate"]

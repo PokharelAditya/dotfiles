@@ -14,11 +14,13 @@ Rectangle {
     property int horizontalPadding: 7
     property bool interactive: true
     property bool scrollable: false
+    property bool customWheel: false
     property real wheelRemainder: 0
     readonly property bool hovered: mouse.containsMouse
 
     signal clicked(int button)
     signal scrolled(int steps)
+    signal wheelEvent(var event)
 
     implicitWidth: content.implicitWidth + horizontalPadding * 2
     implicitHeight: Settings.workspaceHeight + 4
@@ -73,6 +75,11 @@ Rectangle {
         onWheel: event => {
             if (!root.scrollable) {
                 event.accepted = false;
+                return;
+            }
+            if (root.customWheel) {
+                root.wheelEvent(event);
+                event.accepted = true;
                 return;
             }
             root.wheelRemainder += event.angleDelta.y / 120;

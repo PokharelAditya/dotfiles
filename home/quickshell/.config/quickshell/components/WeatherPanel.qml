@@ -3,8 +3,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import ".."
 
-// Expanded Weather Box (Open-Meteo current + hourly + 5-day forecast + city picker)
-// Uses dynamic desiredHeight so bottom padding below weekdays always matches top/sides cleanly!
+// Expanded Weather Box (Open-Meteo current + scrollable hourly + 5-day forecast + city picker)
+// Hourly strip scrolls with mouse vertical wheel, touchpad horizontal/vertical (Hyprland natural),
+// and h/l or Left/Right keys!
 FocusScope {
     id: root
 
@@ -12,11 +13,61 @@ FocusScope {
     readonly property real desiredHeight: Math.ceil(mainCol.implicitHeight + 32)
 
     Component.onCompleted: forceActiveFocus()
+
+    function scrollHourlyBy(deltaPx: real, animate: bool): void {
+        const maxX = Math.max(0, hourlyFlick.contentWidth - hourlyFlick.width);
+        if (maxX <= 0)
+            return;
+        const target = Math.max(0, Math.min(maxX, hourlyFlick.contentX + deltaPx));
+        if (animate) {
+            hourlyScrollAnim.stop();
+            hourlyScrollAnim.to = target;
+            hourlyScrollAnim.restart();
+        } else {
+            hourlyScrollAnim.stop();
+            hourlyFlick.contentX = target;
+        }
+    }
+
+    NumberAnimation {
+        id: hourlyScrollAnim
+        target: hourlyFlick
+        property: "contentX"
+        duration: 170
+        easing.type: Easing.OutCubic
+    }
+
     Keys.onEscapePressed: {
         if (editingCity)
             editingCity = false;
         else
             ShellState.closeOverlay();
+    }
+    Keys.onLeftPressed: event => {
+        if (!editingCity) {
+            scrollHourlyBy(-120, true);
+            event.accepted = true;
+        }
+    }
+    Keys.onRightPressed: event => {
+        if (!editingCity) {
+            scrollHourlyBy(120, true);
+            event.accepted = true;
+        }
+    }
+    Keys.onPressed: event => {
+        if (editingCity || (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)))
+            return;
+        if (event.key === Qt.Key_Q) {
+            ShellState.closeOverlay();
+            event.accepted = true;
+        } else if (event.key === Qt.Key_H) {
+            scrollHourlyBy(-120, true);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_L) {
+            scrollHourlyBy(120, true);
+            event.accepted = true;
+        }
     }
 
     function shortDayName(isoDate: string): string {
@@ -27,6 +78,36 @@ FocusScope {
             return isoDate;
         const d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
         return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()];
+    }
+
+    // Whole-panel wheel handler (Hyprland natural scroll for touchpad, vertical wheel for mouse!)
+    WheelHandler {
+        enabled: !root.editingCity && WeatherService.hourly.length > 0
+        acceptedDevices: PointerDevice.TouchPad | PointerDevice.Mouse
+        onWheel: event => {
+            if (!Desktop.isTouchpadWheel(event)) {
+                const raw = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x;
+                if (raw > 0)
+                    root.scrollHourlyBy(-120, true);
+                else if (raw < 0)
+                    root.scrollHourlyBy(120, true);
+                event.accepted = true;
+                return;
+            }
+            // Touchpad: same natural scroll direction as Hyprland!
+            // Swipe LEFT (dx < 0) or UP (dy < 0) -> content moves left -> later hours (+contentX)
+            // Swipe RIGHT (dx > 0) or DOWN (dy > 0) -> content moves right -> earlier hours (-contentX)
+            const px = event.pixelDelta.x;
+            const py = event.pixelDelta.y;
+            const ax = event.angleDelta.x;
+            const ay = event.angleDelta.y;
+            const usePx = (px !== 0 || py !== 0);
+            const dx = usePx ? px : (ax / 3.0);
+            const dy = usePx ? py : (ay / 3.0);
+            const primary = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
+            root.scrollHourlyBy(-primary * 4.0, false);
+            event.accepted = true;
+        }
     }
 
     Column {
@@ -86,12 +167,17 @@ FocusScope {
                     Keys.onReturnPressed: {
                         WeatherService.setCity(text);
                         root.editingCity = false;
+                        root.forceActiveFocus();
                     }
                     Keys.onEnterPressed: {
                         WeatherService.setCity(text);
                         root.editingCity = false;
+                        root.forceActiveFocus();
                     }
-                    Keys.onEscapePressed: root.editingCity = false
+                    Keys.onEscapePressed: {
+                        root.editingCity = false;
+                        root.forceActiveFocus();
+                    }
                 }
             }
 
@@ -114,6 +200,7 @@ FocusScope {
                             if (root.editingCity) {
                                 WeatherService.setCity(cityInput.text);
                                 root.editingCity = false;
+                                root.forceActiveFocus();
                             } else {
                                 root.editingCity = true;
                                 cityInput.text = StateStore.weatherCity;
@@ -177,7 +264,7 @@ FocusScope {
                     Text {
                         text: WeatherService.errorText !== ""
                             ? WeatherService.errorText
-                            : (WeatherService.conditionText + " · Feels " + Math.round(WeatherService.apparentTemp) + "°")
+                            : (WeatherService.conditionText + " · Feels " + Math.round(WeatherService.apparentTemp) + "°C")
                         color: WeatherService.errorText !== "" ? Theme.critical : Theme.muted
                         font.family: Theme.fontFamily
                         font.pixelSize: 12
@@ -213,14 +300,16 @@ FocusScope {
             }
         }
 
-        // Hourly strip (hidden cleanly if empty)
+        // Hourly strip (scrollable by mouse, touchpad, h/l, Left/Right!)
         Flickable {
+            id: hourlyFlick
             visible: WeatherService.hourly.length > 0
             width: parent.width
             height: 70
             contentWidth: hourlyRow.implicitWidth
             clip: true
             flickableDirection: Flickable.HorizontalFlick
+            boundsBehavior: Flickable.StopAtBounds
 
             Row {
                 id: hourlyRow
@@ -258,10 +347,10 @@ FocusScope {
                             }
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: modelData.temp + "°"
+                                text: modelData.temp + "°C"
                                 color: Theme.foreground
                                 font.family: Theme.fontFamily
-                                font.pixelSize: 12
+                                font.pixelSize: 11
                                 font.weight: Font.DemiBold
                             }
                         }
@@ -270,7 +359,7 @@ FocusScope {
             }
         }
 
-        // 5-Day Forecast (exact height, no excess blank space underneath!)
+        // 5-Day Forecast
         Column {
             visible: WeatherService.daily.length > 0
             width: parent.width
@@ -322,13 +411,13 @@ FocusScope {
                         spacing: 8
 
                         Text {
-                            text: modelData.min + "°"
+                            text: modelData.min + "°C"
                             color: Theme.subtle
                             font.family: Theme.fontFamily
                             font.pixelSize: 12
                         }
                         Text {
-                            text: modelData.max + "°"
+                            text: modelData.max + "°C"
                             color: Theme.foreground
                             font.family: Theme.fontFamily
                             font.pixelSize: 12

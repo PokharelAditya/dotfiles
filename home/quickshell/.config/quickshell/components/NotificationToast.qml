@@ -6,20 +6,22 @@ import Quickshell.Widgets
 import ".."
 
 // Sleek single-line 36px pill notification toast (never increases bar height or blocks window content!).
-// Hover pauses auto-dismiss; Left-click opens full NotificationHistory list; Right-click or × dismisses.
+// Hover pauses auto-dismiss; Left-click opens NotificationHistory; Right-click or × dismisses & marks as read.
+// Smoothly animates when a new notification replaces an already-visible toast!
 Item {
     id: root
 
     property var item: Notifications.activeToast
+    property int _lastAnimatedRev: -1
+    property real swapSlideY: 0
+    property real swapOpacity: 1
+    property real sheenOpacity: 0
+
     readonly property bool isCritical: !!item && item.urgency === NotificationUrgency.Critical
     readonly property string primaryText: {
         if (!item)
             return "";
-        const sum = item.summary || item.appName || "Notification";
-        const app = item.appName || "";
-        if (app && sum.toLowerCase() !== app.toLowerCase())
-            return sum;
-        return sum;
+        return item.summary || item.appName || "Notification";
     }
     readonly property string secondaryText: {
         if (!item)
@@ -33,6 +35,66 @@ Item {
         return "";
     }
     readonly property var compactActions: (item?.actions ?? []).slice(0, 2)
+
+    Connections {
+        target: Notifications
+        function onToastRevisionChanged(): void {
+            const rev = Notifications.toastRevision;
+            if (root.visible && root._lastAnimatedRev >= 0 && rev !== root._lastAnimatedRev) {
+                swapAnim.restart();
+            }
+            root._lastAnimatedRev = rev;
+        }
+    }
+
+    onVisibleChanged: {
+        if (visible) {
+            _lastAnimatedRev = Notifications.toastRevision;
+            swapSlideY = 0;
+            swapOpacity = 1;
+            sheenOpacity = 0;
+        }
+    }
+
+    ParallelAnimation {
+        id: swapAnim
+
+        SequentialAnimation {
+            NumberAnimation {
+                target: root
+                property: "swapSlideY"
+                from: 8
+                to: 0
+                duration: 210
+                easing.type: Easing.OutCubic
+            }
+        }
+        NumberAnimation {
+            target: root
+            property: "swapOpacity"
+            from: 0.28
+            to: 1.0
+            duration: 190
+            easing.type: Easing.OutCubic
+        }
+        SequentialAnimation {
+            NumberAnimation {
+                target: root
+                property: "sheenOpacity"
+                from: 0
+                to: 0.24
+                duration: 90
+                easing.type: Easing.OutQuad
+            }
+            NumberAnimation {
+                target: root
+                property: "sheenOpacity"
+                to: 0
+                duration: 260
+                easing.type: Easing.InOutQuad
+            }
+        }
+    }
 
     // Measure natural single-line width so pill hugs notification cleanly without huge gaps
     Text {
@@ -62,6 +124,16 @@ Item {
 
     implicitWidth: desiredWidth
     implicitHeight: Settings.barHeight
+    clip: true
+
+    // Subtle aesthetic highlight pulse when a new toast replaces the previous one
+    Rectangle {
+        anchors.fill: parent
+        radius: Settings.barHeight / 2
+        color: root.isCritical ? Theme.critical : Theme.accent
+        opacity: root.sheenOpacity
+        visible: opacity > 0.002
+    }
 
     HoverHandler {
         onHoveredChanged: Notifications.toastPaused = hovered
@@ -73,7 +145,7 @@ Item {
         cursorShape: Qt.PointingHandCursor
         onClicked: event => {
             if (event.button === Qt.RightButton)
-                Notifications.dismissToast();
+                Notifications.dismissToast(true);
             else
                 ShellState.openNotifications();
         }
@@ -81,9 +153,13 @@ Item {
 
     Row {
         id: contentRow
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.right: parent.right
         anchors.leftMargin: 9
         anchors.rightMargin: 8
+        y: root.swapSlideY
+        height: parent.height
+        opacity: root.swapOpacity
         spacing: 8
 
         // Compact 22x22 circular icon/avatar
@@ -203,7 +279,7 @@ Item {
             }
         }
 
-        // Compact dismiss button
+        // Compact dismiss button (marks read!)
         Rectangle {
             width: 22
             height: 22
@@ -226,7 +302,7 @@ Item {
                 cursorShape: Qt.PointingHandCursor
                 onClicked: event => {
                     event.accepted = true;
-                    Notifications.dismissToast();
+                    Notifications.dismissToast(true);
                 }
             }
         }

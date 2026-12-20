@@ -20,8 +20,9 @@ PanelWindow {
     readonly property bool isPillBar: isBar || isToast
     readonly property bool isModal: isMain && ShellState.modalOpen
 
-    // Visible if bar is toggled on OR if a notification toast needs to show above fullscreen!
-    readonly property bool shouldShowWindow: ShellState.barsVisible || isToast
+    // Wait for persisted StateStore.loaded before revealing any bar so startup/reload
+    // smoothly glides in directly on the saved display without flashing on the laptop display!
+    readonly property bool shouldShowWindow: StateStore.loaded && (ShellState.barsVisible || isToast)
 
     // Smooth slide-from-top bar toggle animation
     property bool windowShown: shouldShowWindow
@@ -50,13 +51,15 @@ PanelWindow {
     }
 
     // === UNIFIED WIDTH-ONLY FOCUS PILL SYSTEM (height strictly locked at 36px!) ===
-    // Handles: "toast" (notification pill), "volume", "brightness", and "media"
+    // Handles: "toast" (notification pill), "volume", "brightness", "kbd" (keyboard backlight), and "media"
     property string osdFocusKind: ""
     property string displayedFocusKind: ""
     property var cachedToast: null
     property bool focusHovered: false
     property bool focusDragging: false
-    property double _lastBrightWheelMs: 0
+    property var volWheelState: ({ acc: 0 })
+    property var brightWheelState: ({ acc: 0 })
+    property var kbdWheelState: ({ acc: 0 })
 
     readonly property bool isToastActive: isToast && Notifications.activeToast !== null
     readonly property string activeFocusKind: isToastActive ? "toast" : (isBar ? osdFocusKind : "")
@@ -144,6 +147,10 @@ PanelWindow {
             if (Desktop.brightnessReady)
                 root.triggerOsdFocus("brightness", 1800);
         }
+        function onKbdFocusRevisionChanged(): void {
+            if (ProfileService.kbdAvailable)
+                root.triggerOsdFocus("kbd", 1800);
+        }
     }
 
     Connections {
@@ -185,7 +192,6 @@ PanelWindow {
 
         geometryAnimation.stop();
         awaitingExpandSurface = false;
-        // Capture current live pill geometry (including if clicking directly from a toast or OSD pill!)
         fromX = island.x;
         fromW = island.width;
         fromH = island.height;
@@ -239,33 +245,45 @@ PanelWindow {
         }
     }
 
+    // Effective screen width (always use screen.width while unmapped so default ~100px unmapped width never corrupts geometry!)
+    readonly property real effectiveScreenWidth: (root.visible && root.width >= 300) ? root.width : (screen?.width ?? 1920)
     // Screen horizontal center: workspaces stay pixel-locked here in bar mode.
-    readonly property real screenCenterX: root.width / 2
+    readonly property real screenCenterX: effectiveScreenWidth / 2
 
-    // Tight-hugging asymmetric bar geometry (workspaces ALWAYS centered!)
+    // Tight-hugging asymmetric bar geometry on main display; ultra-clean minimal capsule on secondary displays!
+    readonly property real secondaryPadX: 4
+    readonly property real secondaryBarHeight: Settings.workspaceHeight + 6
+    readonly property real pillHeight: isMain ? Settings.barHeight : secondaryBarHeight
+
     readonly property real leftContentWidth: leftLoader.item ? leftLoader.item.implicitWidth + Settings.islandPaddingX : Settings.islandPaddingX
     readonly property real rightContentWidth: rightLoader.item ? rightLoader.item.implicitWidth + Settings.islandPaddingX : Settings.islandPaddingX
     readonly property real wsHalfWidth: workspaces.implicitWidth / 2
 
     readonly property real barLeft: isMain
         ? Math.max(Settings.edgeMargin, screenCenterX - wsHalfWidth - Settings.sectionGap - leftContentWidth)
-        : Math.max(Settings.edgeMargin, screenCenterX - wsHalfWidth - Settings.islandPaddingX)
+        : Math.max(Settings.edgeMargin, screenCenterX - wsHalfWidth - secondaryPadX)
 
     readonly property real barRight: isMain
-        ? Math.min(root.width - Settings.edgeMargin, screenCenterX + wsHalfWidth + Settings.sectionGap + rightContentWidth)
-        : Math.min(root.width - Settings.edgeMargin, screenCenterX + wsHalfWidth + Settings.islandPaddingX)
+        ? Math.min(effectiveScreenWidth - Settings.edgeMargin, screenCenterX + wsHalfWidth + Settings.sectionGap + rightContentWidth)
+        : Math.min(effectiveScreenWidth - Settings.edgeMargin, screenCenterX + wsHalfWidth + secondaryPadX)
 
-    readonly property real barWidth: Math.max(workspaces.implicitWidth + 2 * Settings.islandPaddingX, barRight - barLeft)
+    readonly property real barWidth: isMain
+        ? Math.max(workspaces.implicitWidth + 2 * Settings.islandPaddingX, barRight - barLeft)
+        : Math.max(workspaces.implicitWidth + 2 * secondaryPadX, barRight - barLeft)
+
+    // Global maximum width rule: EVERY expanded panel / media / notification / focus pill
+    // NEVER exceeds the bar's current width (minimum unaffected so compact pills stay compact!).
+    readonly property real barMaxWidth: Math.min(effectiveScreenWidth - 2 * Settings.edgeMargin, Math.max(240, barWidth))
 
     // Focus pill target width (strictly width-only shrink/resize; height stays locked at 36px!)
     readonly property real rawFocusWidth: {
-        const cap = Math.max(240, root.width - 2 * Settings.edgeMargin);
+        const cap = barMaxWidth;
         if (displayedFocusKind === "toast")
             return Math.min(cap, toastPill.desiredWidth);
-        if (displayedFocusKind === "volume" || displayedFocusKind === "brightness")
+        if (displayedFocusKind === "volume" || displayedFocusKind === "brightness" || displayedFocusKind === "kbd")
             return Math.min(cap, 272);
         if (displayedFocusKind === "media")
-            return Math.min(Math.max(260, root.width * 0.34), Math.max(200, mediaFocusRow.implicitWidth + 28));
+            return Math.min(cap, Math.max(220, mediaFocusMeasure.desiredWidth));
         return barWidth;
     }
 
@@ -275,13 +293,13 @@ PanelWindow {
         NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
     }
 
-    readonly property real focusX: (root.width - animatedFocusWidth) / 2
+    readonly property real focusX: (effectiveScreenWidth - animatedFocusWidth) / 2
     readonly property real activeBarX: barLeft + (focusX - barLeft) * effectiveFocusProgress
     readonly property real activeBarWidth: barWidth + (animatedFocusWidth - barWidth) * effectiveFocusProgress
 
-    // Expanded top-centered island geometry
+    // Expanded top-centered island geometry (capped strictly at barMaxWidth = bar's current width!)
     readonly property real expandedWidth: {
-        const cap = Math.max(320, root.width - 2 * Settings.edgeMargin);
+        const cap = barMaxWidth;
         if (activeMode === "launcher") return Math.min(cap, Settings.launcherWidth);
         if (activeMode === "notifications") return Math.min(cap, Settings.notificationHistoryWidth);
         if (activeMode === "power") return Math.min(cap, Settings.powerMenuWidth);
@@ -310,36 +328,34 @@ PanelWindow {
         if (activeMode === "timer") return Settings.timerHeight;
         if (activeMode === "perf") return Settings.perfPanelHeight;
         if (activeMode === "controls") return controlsLoader.item ? controlsLoader.item.desiredHeight : Settings.controlCenterHeight;
-        return Settings.barHeight;
+        return pillHeight;
     }
 
-    readonly property real targetX: isPillBar ? activeBarX : (root.width - expandedWidth) / 2
+    readonly property real targetX: isPillBar ? activeBarX : (effectiveScreenWidth - expandedWidth) / 2
     readonly property real targetWidth: isPillBar ? activeBarWidth : expandedWidth
-    readonly property real targetHeight: isPillBar ? Settings.barHeight : expandedHeight
-    readonly property real targetRadius: isPillBar ? Settings.barHeight / 2 : 20
+    readonly property real targetHeight: isPillBar ? pillHeight : expandedHeight
+    readonly property real targetRadius: isPillBar ? pillHeight / 2 : 20
 
-    // Keep ShellState updated with live main bar geometry (for LockScreen morph + PerfBars responsiveness!)
+    // Keep ShellState updated with TRUE resting bar geometry (never polluted by focus pills or modal morphs!)
+    // This completely prevents PerfBarLeft CPU%/GPU% flicker and PerfBarRight disappearance on all monitors!
     function syncBarGeometry(): void {
         if (!isMain)
             return;
-        ShellState.mainScreenWidth = root.width > 0 ? root.width : (screen?.width ?? 1920);
-        // Keep side perf bars calm during brief pill focus pulses (media, volume, brightness, toast)
-        if (effectiveFocusProgress < 0.01) {
-            ShellState.mainBarLeft = island.x;
-            ShellState.mainBarRight = island.x + island.width;
-        }
-        if (isBar && !modeMorphing && effectiveFocusProgress < 0.01) {
-            ShellState.barX = island.x;
-            ShellState.barY = Settings.topMargin;
-            ShellState.barWidth = island.width;
-            ShellState.barHeight = island.height;
-            ShellState.barRadius = island.radius;
-        }
+        ShellState.mainScreenWidth = effectiveScreenWidth;
+        ShellState.mainBarLeft = barLeft;
+        ShellState.mainBarRight = barRight;
+        ShellState.barX = barLeft;
+        ShellState.barY = Settings.topMargin;
+        ShellState.barWidth = barWidth;
+        ShellState.barHeight = Settings.barHeight;
+        ShellState.barRadius = Settings.barHeight / 2;
     }
 
     Component.onCompleted: Qt.callLater(syncBarGeometry)
-    onIsMainChanged: Qt.callLater(syncBarGeometry)
-    onWidthChanged: Qt.callLater(syncBarGeometry)
+    onIsMainChanged: syncBarGeometry()
+    onBarLeftChanged: syncBarGeometry()
+    onBarRightChanged: syncBarGeometry()
+    onEffectiveScreenWidthChanged: syncBarGeometry()
 
     readonly property bool allowPassThroughFocus: activeMode === "clipboard" && !!clipboardLoader.item?.allowPassThroughFocus
 
@@ -348,6 +364,8 @@ PanelWindow {
             return Theme.critical;
         if (displayedFocusKind === "brightness")
             return Theme.warning;
+        if (displayedFocusKind === "kbd")
+            return Theme.tertiary;
         return Theme.accent;
     }
 
@@ -360,6 +378,7 @@ PanelWindow {
         islandY: island.y,
         islandWidth: island.width,
         islandHeight: island.height,
+        barWidth: barWidth,
         surfaceHeight: root.height,
         exclusiveZone: root.exclusiveZone,
         morphing: modeMorphing,
@@ -375,9 +394,8 @@ PanelWindow {
     anchors.top: true
     anchors.left: true
     anchors.right: true
-    exclusionMode: ShellState.barsVisible ? ExclusionMode.Normal : ExclusionMode.Ignore
-    // Exact 46px (topMargin 10 + barHeight 36) so Hyprland gaps_out (10px) yields symmetrical 10px top & bottom gaps!
-    exclusiveZone: ShellState.barsVisible ? Settings.barExclusiveHeight : 0
+    exclusionMode: (StateStore.loaded && ShellState.barsVisible) ? ExclusionMode.Normal : ExclusionMode.Ignore
+    exclusiveZone: (StateStore.loaded && ShellState.barsVisible) ? (Settings.topMargin + pillHeight) : 0
 
     // Constant height during pill/toast/OSD modes = zero per-frame Wayland surface reallocation!
     implicitHeight: modeMorphing ? Math.ceil(morphWindowHeight)
@@ -386,7 +404,6 @@ PanelWindow {
 
     color: Theme.transparent
     WlrLayershell.namespace: "quickshell-island"
-    // Overlay layer for toasts & modals so notifications NEVER hide behind fullscreen videos/games!
     WlrLayershell.layer: (isToast || isModal || modeMorphing) ? WlrLayer.Overlay : WlrLayer.Top
     WlrLayershell.keyboardFocus: isModal
         ? (allowPassThroughFocus ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive)
@@ -406,24 +423,47 @@ PanelWindow {
         onPressed: ShellState.closeOverlay()
     }
 
+    // Off-screen text width measurement for Media focus pill so it hugs content WITHOUT overflowing edges
+    Item {
+        id: mediaFocusMeasure
+        visible: false
+        Text {
+            id: mfTitleM
+            text: MediaService.trackTitle || MediaService.playerIdentity
+            textFormat: Text.PlainText
+            font.family: Theme.fontFamily
+            font.pixelSize: Settings.fontSize
+            font.weight: Font.DemiBold
+        }
+        Text {
+            id: mfArtistM
+            text: MediaService.trackArtist ? ("· " + MediaService.trackArtist) : ""
+            textFormat: Text.PlainText
+            font.family: Theme.fontFamily
+            font.pixelSize: Settings.smallFontSize + 1
+        }
+        readonly property real desiredWidth: Math.ceil(
+            22 /* art */ + 9 + mfTitleM.implicitWidth
+            + (MediaService.trackArtist !== "" ? (6 + Math.min(mfArtistM.implicitWidth, 130)) : 0)
+            + 9 + 18 /* 4-bar eq */ + 24 /* left+right margins */
+        )
+    }
+
     Rectangle {
         id: island
         x: root.modeMorphing ? root.fromX + (root.targetX - root.fromX) * root.morphProgress : root.targetX
-        y: root.barSlideIn ? Settings.topMargin : -(Settings.barHeight + 18)
+        y: root.barSlideIn ? Settings.topMargin : -(root.pillHeight + 18)
         width: root.modeMorphing ? root.fromW + (root.targetWidth - root.fromW) * root.morphProgress : root.targetWidth
         height: root.modeMorphing ? root.fromH + (root.targetHeight - root.fromH) * root.morphProgress : root.targetHeight
         radius: root.modeMorphing ? root.fromR + (root.targetRadius - root.fromR) * root.morphProgress : root.targetRadius
         opacity: root.barSlideIn ? 1 : 0
         color: root.isPillBar ? Theme.panel : Theme.expandedPanel
-        border.width: 1
+        // Border removed on secondary workspace-only monitors for an ultra-clean minimal look!
+        border.width: root.isMain ? 1 : 0
         border.color: root.effectiveFocusProgress > 0.05 && root.isPillBar
             ? Qt.alpha(root.focusAccentColor, 0.22 + 0.34 * root.effectiveFocusProgress)
             : root.isPillBar ? Theme.border : Theme.borderStrong
         clip: true
-
-        onXChanged: root.syncBarGeometry()
-        onWidthChanged: root.syncBarGeometry()
-        onHeightChanged: root.syncBarGeometry()
 
         Behavior on y {
             NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
@@ -438,7 +478,7 @@ PanelWindow {
             ColorAnimation { duration: 180 }
         }
 
-        // Subtle aesthetic inner tint glow during pill focus (classy, never loud!)
+        // Subtle aesthetic inner tint glow during pill focus
         Rectangle {
             anchors.fill: parent
             radius: parent.radius
@@ -471,12 +511,13 @@ PanelWindow {
             // Workspaces stay pixel-locked to exact screen horizontal center!
             Workspaces {
                 id: workspaces
+                compact: !root.isMain
                 x: root.isMain
                     ? (root.screenCenterX - island.x - width / 2)
                     : ((island.width - width) / 2)
                 anchors.verticalCenter: parent.verticalCenter
                 outputName: root.screen?.name ?? ""
-                maxWidth: Math.max(Settings.workspaceActiveMinWidth + 16, Math.min(Settings.workspaceMaxWidth, root.width * (root.isMain ? 0.32 : 0.85)))
+                maxWidth: Math.max(Settings.workspaceActiveMinWidth + 16, Math.min(Settings.workspaceMaxWidth, root.effectiveScreenWidth * (root.isMain ? 0.32 : 0.85)))
             }
 
             // Left side (Weather, Date/Time, Media) anchored directly left of workspaces
@@ -489,7 +530,7 @@ PanelWindow {
                 sourceComponent: LeftModules {}
             }
 
-            // Right side (Rec, Sound, Mic, Profile, Battery, Tray, Settings) anchored right of workspaces
+            // Right side (Rec, Sound, Mic, Profile, Battery, Notifications, Tray) anchored right of workspaces
             Loader {
                 id: rightLoader
                 active: root.isMain
@@ -500,7 +541,7 @@ PanelWindow {
             }
         }
 
-        // === UNIFIED 36px PILL FOCUS CONTENT (Media / Volume / Brightness / Toast) ===
+        // === UNIFIED 36px PILL FOCUS CONTENT (Media / Volume / Brightness / Kbd Backlight / Toast) ===
         Item {
             id: focusPillLayer
             anchors.fill: parent
@@ -508,7 +549,6 @@ PanelWindow {
             opacity: root.isPillBar ? Math.max(0, (root.effectiveFocusProgress - 0.30) / 0.70) : 0
             visible: root.isMain && opacity > 0.01
 
-            // Hover detector pauses auto-return timer on any OSD pill!
             onVisibleChanged: {
                 if (!visible) {
                     root.focusHovered = false;
@@ -521,7 +561,7 @@ PanelWindow {
                 onHoveredChanged: root.focusHovered = hovered
             }
 
-            // 1) MEDIA FOCUS PILL
+            // 1) MEDIA FOCUS PILL (strictly constrained inside margins — zero edge overflow on long titles!)
             Item {
                 id: mediaFocusView
                 anchors.fill: parent
@@ -529,7 +569,9 @@ PanelWindow {
 
                 Row {
                     id: mediaFocusRow
-                    anchors.centerIn: parent
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 12
                     spacing: 9
 
                     ClippingRectangle {
@@ -561,36 +603,49 @@ PanelWindow {
                         }
                     }
 
-                    Row {
+                    // Text area strictly bounded between album art and equalizer bars!
+                    Item {
+                        width: Math.max(40, mediaFocusRow.width - 22 - 18 - 18)
+                        height: parent.height
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
+                        clip: true
 
-                        Text {
-                            text: MediaService.trackTitle || MediaService.playerIdentity
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            width: Math.min(implicitWidth, 170)
-                            color: Theme.foreground
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Settings.fontSize
-                            font.weight: Font.DemiBold
+                        Row {
                             anchors.verticalCenter: parent.verticalCenter
-                        }
+                            width: parent.width
+                            spacing: 6
 
-                        Text {
-                            visible: MediaService.trackArtist !== ""
-                            text: "· " + MediaService.trackArtist
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            width: Math.min(implicitWidth, 120)
-                            color: Theme.muted
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Settings.smallFontSize + 1
-                            anchors.verticalCenter: parent.verticalCenter
+                            Text {
+                                id: mfTitle
+                                text: MediaService.trackTitle || MediaService.playerIdentity
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                width: MediaService.trackArtist !== ""
+                                    ? Math.min(implicitWidth, Math.max(60, parent.width * 0.62))
+                                    : Math.min(implicitWidth, parent.width)
+                                color: Theme.foreground
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Settings.fontSize
+                                font.weight: Font.DemiBold
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+
+                            Text {
+                                visible: MediaService.trackArtist !== "" && (parent.width - mfTitle.width - 6) > 24
+                                width: Math.max(0, parent.width - mfTitle.width - 6)
+                                text: "· " + MediaService.trackArtist
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                color: Theme.muted
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Settings.smallFontSize + 1
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
                         }
                     }
 
                     Row {
+                        width: 18
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 2
                         height: 14
@@ -616,47 +671,62 @@ PanelWindow {
                     acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                     cursorShape: Qt.PointingHandCursor
                     property double lastWheelMs: 0
+                    property var mfVolState: ({ acc: 0 })
                     onClicked: event => {
                         if (event.button === Qt.RightButton || event.button === Qt.MiddleButton)
-                            MediaService.togglePlaying();
+                            MediaService.toggleBarPlaying();
                         else
                             ShellState.openMedia();
                     }
                     onWheel: event => {
+                        const isTp = Desktop.isTouchpadWheel(event);
+                        const shiftHeld = !!(event.modifiers & Qt.ShiftModifier);
+                        const px = event.pixelDelta.x;
+                        const py = event.pixelDelta.y;
+                        const ax = event.angleDelta.x;
+                        const ay = event.angleDelta.y;
+                        const isHorizontal = Math.abs(px !== 0 || py !== 0 ? px : ax) > Math.abs(px !== 0 || py !== 0 ? py : ay);
+
+                        if (shiftHeld || isHorizontal) {
+                            const d = Desktop.consumeLevelWheel(event, mfVolState, Settings.volumeStep, Settings.volumeTouchpadStep, 6);
+                            if (d !== 0)
+                                MediaService.adjustBarAppVolumeBy(d);
+                            event.accepted = true;
+                            return;
+                        }
                         const now = Date.now();
                         if (now - lastWheelMs < 180) {
                             event.accepted = true;
                             return;
                         }
                         lastWheelMs = now;
-                        if (event.angleDelta.y > 0)
-                            MediaService.previous();
-                        else if (event.angleDelta.y < 0)
-                            MediaService.next();
+                        if (ay > 0)
+                            MediaService.barPrevious();
+                        else if (ay < 0)
+                            MediaService.barNext();
                         event.accepted = true;
                     }
                 }
             }
 
-            // 2) VOLUME FOCUS PILL (scroll anywhere, drag/click slider, left-click icon = mixer, right-click = mute)
+            // 2) VOLUME FOCUS PILL (mouse +/-5%, touchpad +/-1% horiz/vert; ratio-animated so zero drop-from-100!)
             Item {
                 id: volumeFocusView
                 anchors.fill: parent
                 visible: root.displayedFocusKind === "volume"
 
-                // Background scroll & right-click mute catcher across the entire pill
+                function handleVolWheel(event: var): void {
+                    const d = Desktop.consumeLevelWheel(event, root.volWheelState, Settings.volumeStep, Settings.volumeTouchpadStep, 6);
+                    if (d !== 0)
+                        Desktop.adjustVolumeBy(d);
+                }
+
                 MouseArea {
                     anchors.fill: parent
                     acceptedButtons: Qt.RightButton | Qt.MiddleButton
-                    property real wheelRem: 0
                     onClicked: Desktop.toggleMute(false)
                     onWheel: event => {
-                        wheelRem += event.angleDelta.y / 120;
-                        const steps = Math.trunc(wheelRem);
-                        if (steps !== 0) {
-                            wheelRem -= steps;
-                            Desktop.adjustVolume(steps);
-                        }
+                        volumeFocusView.handleVolWheel(event);
                         event.accepted = true;
                     }
                 }
@@ -667,7 +737,6 @@ PanelWindow {
                     anchors.rightMargin: 12
                     spacing: 9
 
-                    // Audio device icon button (Left-click opens mixer, Right-click toggles mute!)
                     Rectangle {
                         width: 26
                         height: 26
@@ -689,7 +758,6 @@ PanelWindow {
                             hoverEnabled: true
                             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                             cursorShape: Qt.PointingHandCursor
-                            property real wheelRem: 0
                             onClicked: event => {
                                 if (event.button === Qt.LeftButton)
                                     Quickshell.execDetached(Settings.audioMixerCommand);
@@ -697,18 +765,12 @@ PanelWindow {
                                     Desktop.toggleMute(false);
                             }
                             onWheel: event => {
-                                wheelRem += event.angleDelta.y / 120;
-                                const steps = Math.trunc(wheelRem);
-                                if (steps !== 0) {
-                                    wheelRem -= steps;
-                                    Desktop.adjustVolume(steps);
-                                }
+                                volumeFocusView.handleVolWheel(event);
                                 event.accepted = true;
                             }
                         }
                     }
 
-                    // Draggable & clickable Volume slider track
                     Item {
                         id: focusVolTrack
                         width: Math.max(80, parent.width - 84)
@@ -716,6 +778,11 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
 
                         readonly property real ratio: Desktop.muted ? 0 : Math.max(0, Math.min(1, Desktop.volume / 100.0))
+                        property real displayRatio: ratio
+                        Behavior on displayRatio {
+                            enabled: !focusVolSliderMouse.pressed
+                            NumberAnimation { duration: 85; easing.type: Easing.OutCubic }
+                        }
 
                         Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
@@ -723,17 +790,13 @@ PanelWindow {
                             height: focusVolSliderMouse.containsMouse || focusVolSliderMouse.pressed ? 7 : 6
                             radius: height / 2
                             color: Theme.sliderTrack
+                            clip: true
 
                             Rectangle {
-                                width: parent.width * focusVolTrack.ratio
+                                width: parent.width * focusVolTrack.displayRatio
                                 height: parent.height
                                 radius: parent.radius
                                 color: Desktop.muted ? Theme.subtle : Theme.accent
-
-                                Behavior on width {
-                                    enabled: !focusVolSliderMouse.pressed
-                                    NumberAnimation { duration: 85; easing.type: Easing.OutCubic }
-                                }
                             }
                         }
 
@@ -743,7 +806,6 @@ PanelWindow {
                             hoverEnabled: true
                             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                             cursorShape: Qt.PointingHandCursor
-                            property real wheelRem: 0
 
                             function apply(xPos: real): void {
                                 Desktop.setVolumePercent(Math.max(0, Math.min(100, (xPos / Math.max(1, focusVolTrack.width)) * 100)));
@@ -764,18 +826,12 @@ PanelWindow {
                             onReleased: root.focusDragging = false
                             onCanceled: root.focusDragging = false
                             onWheel: event => {
-                                wheelRem += event.angleDelta.y / 120;
-                                const steps = Math.trunc(wheelRem);
-                                if (steps !== 0) {
-                                    wheelRem -= steps;
-                                    Desktop.adjustVolume(steps);
-                                }
+                                volumeFocusView.handleVolWheel(event);
                                 event.accepted = true;
                             }
                         }
                     }
 
-                    // Volume % / Muted readout
                     Text {
                         width: 40
                         horizontalAlignment: Text.AlignRight
@@ -790,29 +846,23 @@ PanelWindow {
                 }
             }
 
-            // 3) BRIGHTNESS FOCUS PILL (scrollable anywhere on hover & draggable slider!)
+            // 3) BRIGHTNESS FOCUS PILL (mouse +/-10%, touchpad +/-1% horiz/vert; ratio-animated so zero drop-from-100!)
             Item {
                 id: brightnessFocusView
                 anchors.fill: parent
                 visible: root.displayedFocusKind === "brightness"
 
-                function handleBrightWheel(angleY: int): void {
-                    const now = Date.now();
-                    if (now - root._lastBrightWheelMs < 45)
-                        return;
-                    root._lastBrightWheelMs = now;
-                    if (angleY > 0)
-                        Desktop.adjustBrightness(1);
-                    else if (angleY < 0)
-                        Desktop.adjustBrightness(-1);
+                function handleBrightWheel(event: var): void {
+                    const d = Desktop.consumeLevelWheel(event, root.brightWheelState, Settings.brightnessStep, Settings.brightnessTouchpadStep, 6);
+                    if (d !== 0)
+                        Desktop.adjustBrightnessBy(d);
                 }
 
-                // Scroll catcher across the whole brightness pill
                 MouseArea {
                     anchors.fill: parent
                     acceptedButtons: Qt.NoButton
                     onWheel: event => {
-                        brightnessFocusView.handleBrightWheel(event.angleDelta.y);
+                        brightnessFocusView.handleBrightWheel(event);
                         event.accepted = true;
                     }
                 }
@@ -840,6 +890,11 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
 
                         readonly property real ratio: Math.max(0, Math.min(1, Desktop.brightness / 100.0))
+                        property real displayRatio: ratio
+                        Behavior on displayRatio {
+                            enabled: !focusBrightSliderMouse.pressed
+                            NumberAnimation { duration: 85; easing.type: Easing.OutCubic }
+                        }
 
                         Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
@@ -847,17 +902,13 @@ PanelWindow {
                             height: focusBrightSliderMouse.containsMouse || focusBrightSliderMouse.pressed ? 7 : 6
                             radius: height / 2
                             color: Theme.sliderTrack
+                            clip: true
 
                             Rectangle {
-                                width: parent.width * focusBrightTrack.ratio
+                                width: parent.width * focusBrightTrack.displayRatio
                                 height: parent.height
                                 radius: parent.radius
                                 color: Theme.warning
-
-                                Behavior on width {
-                                    enabled: !focusBrightSliderMouse.pressed
-                                    NumberAnimation { duration: 85; easing.type: Easing.OutCubic }
-                                }
                             }
                         }
 
@@ -882,7 +933,7 @@ PanelWindow {
                             onReleased: root.focusDragging = false
                             onCanceled: root.focusDragging = false
                             onWheel: event => {
-                                brightnessFocusView.handleBrightWheel(event.angleDelta.y);
+                                brightnessFocusView.handleBrightWheel(event);
                                 event.accepted = true;
                             }
                         }
@@ -902,7 +953,117 @@ PanelWindow {
                 }
             }
 
-            // 4) NOTIFICATION TOAST PILL (strictly 36px height, zero vertical jump!)
+            // 4) KEYBOARD BACKLIGHT FOCUS PILL (via asusd Aura D-Bus; Off / Low / Med / High!)
+            Item {
+                id: kbdFocusView
+                anchors.fill: parent
+                visible: root.displayedFocusKind === "kbd"
+
+                function handleKbdWheel(event: var): void {
+                    const d = Desktop.consumeLevelWheel(event, root.kbdWheelState, 1, 1, 22);
+                    if (d !== 0)
+                        ProfileService.adjustKbdBacklight(d > 0 ? 1 : -1);
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.NoButton
+                    onWheel: event => {
+                        kbdFocusView.handleKbdWheel(event);
+                        event.accepted = true;
+                    }
+                }
+
+                Row {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    spacing: 10
+
+                    Text {
+                        width: 22
+                        horizontalAlignment: Text.AlignHCenter
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: ProfileService.kbdIcon
+                        color: ProfileService.kbdLevel > 0 ? Theme.tertiary : Theme.subtle
+                        font.family: Theme.iconFont
+                        font.pixelSize: Settings.iconSize + 1
+                    }
+
+                    Item {
+                        id: focusKbdTrack
+                        width: Math.max(80, parent.width - 84)
+                        height: parent.height
+                        anchors.verticalCenter: parent.verticalCenter
+
+                        readonly property real ratio: ProfileService.kbdMax > 0
+                            ? Math.max(0, Math.min(1, ProfileService.kbdLevel / ProfileService.kbdMax))
+                            : 0
+                        property real displayRatio: ratio
+                        Behavior on displayRatio {
+                            enabled: !focusKbdSliderMouse.pressed
+                            NumberAnimation { duration: 85; easing.type: Easing.OutCubic }
+                        }
+
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width
+                            height: focusKbdSliderMouse.containsMouse || focusKbdSliderMouse.pressed ? 7 : 6
+                            radius: height / 2
+                            color: Theme.sliderTrack
+                            clip: true
+
+                            Rectangle {
+                                width: parent.width * focusKbdTrack.displayRatio
+                                height: parent.height
+                                radius: parent.radius
+                                color: Theme.tertiary
+                            }
+                        }
+
+                        MouseArea {
+                            id: focusKbdSliderMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+
+                            function apply(xPos: real): void {
+                                const frac = Math.max(0, Math.min(1, xPos / Math.max(1, focusKbdTrack.width)));
+                                ProfileService.setKbdBacklight(Math.round(frac * ProfileService.kbdMax));
+                            }
+
+                            onPressed: event => {
+                                root.focusDragging = true;
+                                apply(event.x);
+                            }
+                            onPositionChanged: event => {
+                                if (pressed)
+                                    apply(event.x);
+                            }
+                            onReleased: root.focusDragging = false
+                            onCanceled: root.focusDragging = false
+                            onWheel: event => {
+                                kbdFocusView.handleKbdWheel(event);
+                                event.accepted = true;
+                            }
+                        }
+                    }
+
+                    Text {
+                        width: 40
+                        horizontalAlignment: Text.AlignRight
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: ProfileService.kbdLabel
+                        textFormat: Text.PlainText
+                        color: ProfileService.kbdLevel > 0 ? Theme.foreground : Theme.subtle
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Settings.smallFontSize + 1
+                        font.weight: Font.DemiBold
+                    }
+                }
+            }
+
+            // 5) NOTIFICATION TOAST PILL (strictly 36px height, capped at bar's current width!)
             NotificationToast {
                 id: toastPill
                 anchors.fill: parent
@@ -911,11 +1072,11 @@ PanelWindow {
             }
         }
 
-        // === EXPANDED MODAL PANELS (kept alive during shrink fade for zero frame-0 GC hitch!) ===
+        // === EXPANDED MODAL PANELS (every panel capped strictly to barMaxWidth = bar's current width!) ===
         Loader {
             id: launcherLoader
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(root.width - 24, Settings.launcherWidth)
+            width: Math.min(root.barMaxWidth, Settings.launcherWidth)
             height: Settings.launcherHeight
             enabled: root.activeMode === "launcher"
             active: root.activeMode === "launcher" || (root.modeMorphing && root.lastModalMode === "launcher")
@@ -927,7 +1088,7 @@ PanelWindow {
         Loader {
             id: historyLoader
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(root.width - 24, Settings.notificationHistoryWidth)
+            width: Math.min(root.barMaxWidth, Settings.notificationHistoryWidth)
             height: item ? item.desiredHeight : 220
             enabled: root.activeMode === "notifications"
             active: root.activeMode === "notifications" || (root.modeMorphing && root.lastModalMode === "notifications")
@@ -939,7 +1100,7 @@ PanelWindow {
         Loader {
             id: powerLoader
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(root.width - 24, Settings.powerMenuWidth)
+            width: Math.min(root.barMaxWidth, Settings.powerMenuWidth)
             height: Settings.powerMenuHeight
             enabled: root.activeMode === "power"
             active: root.activeMode === "power" || (root.modeMorphing && root.lastModalMode === "power")
@@ -951,7 +1112,7 @@ PanelWindow {
         Loader {
             id: captureLoader
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(root.width - 24, Settings.captureWidth)
+            width: Math.min(root.barMaxWidth, Settings.captureWidth)
             height: Settings.captureHeight
             enabled: root.activeMode === "capture"
             active: root.activeMode === "capture" || (root.modeMorphing && root.lastModalMode === "capture")
@@ -963,7 +1124,7 @@ PanelWindow {
         Loader {
             id: clipboardLoader
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(root.width - 24, Settings.clipboardWidth)
+            width: Math.min(root.barMaxWidth, Settings.clipboardWidth)
             height: Settings.clipboardHeight
             enabled: root.activeMode === "clipboard"
             active: root.activeMode === "clipboard" || (root.modeMorphing && root.lastModalMode === "clipboard")
@@ -975,7 +1136,7 @@ PanelWindow {
         Loader {
             id: calculatorLoader
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(root.width - 24, Settings.calculatorWidth)
+            width: Math.min(root.barMaxWidth, Settings.calculatorWidth)
             height: Settings.calculatorHeight
             enabled: root.activeMode === "calculator"
             active: root.activeMode === "calculator" || (root.modeMorphing && root.lastModalMode === "calculator")
@@ -987,7 +1148,7 @@ PanelWindow {
         Loader {
             id: mediaLoader
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(root.width - 24, Settings.mediaWidth)
+            width: Math.min(root.barMaxWidth, Settings.mediaWidth)
             height: item ? item.desiredHeight : Settings.mediaHeight
             enabled: root.activeMode === "media"
             active: root.activeMode === "media" || (root.modeMorphing && root.lastModalMode === "media")
@@ -999,7 +1160,7 @@ PanelWindow {
         Loader {
             id: calendarLoader
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(root.width - 24, Settings.calendarWidth)
+            width: Math.min(root.barMaxWidth, Settings.calendarWidth)
             height: Settings.calendarHeight
             enabled: root.activeMode === "calendar"
             active: root.activeMode === "calendar" || (root.modeMorphing && root.lastModalMode === "calendar")
@@ -1011,7 +1172,7 @@ PanelWindow {
         Loader {
             id: weatherLoader
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(root.width - 24, Settings.weatherWidth)
+            width: Math.min(root.barMaxWidth, Settings.weatherWidth)
             height: item ? item.desiredHeight : Settings.weatherHeight
             enabled: root.activeMode === "weather"
             active: root.activeMode === "weather" || (root.modeMorphing && root.lastModalMode === "weather")
@@ -1023,7 +1184,7 @@ PanelWindow {
         Loader {
             id: timerLoader
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(root.width - 24, Settings.timerWidth)
+            width: Math.min(root.barMaxWidth, Settings.timerWidth)
             height: Settings.timerHeight
             enabled: root.activeMode === "timer"
             active: root.activeMode === "timer" || (root.modeMorphing && root.lastModalMode === "timer")
@@ -1035,7 +1196,7 @@ PanelWindow {
         Loader {
             id: perfLoader
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(root.width - 24, Settings.perfPanelWidth)
+            width: Math.min(root.barMaxWidth, Settings.perfPanelWidth)
             height: Settings.perfPanelHeight
             enabled: root.activeMode === "perf"
             active: root.activeMode === "perf" || (root.modeMorphing && root.lastModalMode === "perf")
@@ -1047,7 +1208,7 @@ PanelWindow {
         Loader {
             id: controlsLoader
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(root.width - 24, Settings.controlCenterWidth)
+            width: Math.min(root.barMaxWidth, Settings.controlCenterWidth)
             height: item ? item.desiredHeight : Settings.controlCenterHeight
             enabled: root.activeMode === "controls"
             active: root.activeMode === "controls" || (root.modeMorphing && root.lastModalMode === "controls")

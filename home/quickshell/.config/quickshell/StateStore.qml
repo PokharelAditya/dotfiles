@@ -217,15 +217,28 @@ Singleton {
 
     Process {
         id: mkdirProc
-        onExited: root.dirsReady = true
+        onExited: {
+            root.dirsReady = true;
+            if (!root.loaded) {
+                if (stateFile.loaded)
+                    root._loadFromText(stateFile.text());
+                else
+                    stateFile.reload();
+            }
+        }
     }
 
+    // Load persisted state immediately on startup (in parallel with mkdir) so monitorPriority
+    // resolves before the bar renders, preventing a flash on the default laptop display!
     FileView {
         id: stateFile
-        path: root.dirsReady ? root.statePath : ""
+        path: root.statePath
         printErrors: false
         onLoaded: root._loadFromText(text())
-        onLoadFailed: { if (root.dirsReady) root.loaded = true; }
+        onLoadFailed: {
+            if (root.dirsReady)
+                root.loaded = true;
+        }
     }
 
     Timer {

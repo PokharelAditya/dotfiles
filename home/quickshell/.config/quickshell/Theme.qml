@@ -80,15 +80,19 @@ Singleton {
     readonly property color sliderTrack: Qt.alpha(foreground, 0.15)
     readonly property color sliderFill: accent
 
-    // Workspaces (clean two-state active / inactive)
+    // Workspaces (distinct tones for normal vs special workspaces in both active & inactive states)
     readonly property color workspaceContainer: Qt.alpha(black, 0.22)
     readonly property color workspaceInactive: Qt.alpha(surfaceHigh, 0.52)
     readonly property color workspaceInactiveHover: Qt.alpha(surfaceHigh, 0.88)
     readonly property color workspaceInactiveText: Qt.alpha(foreground, 0.60)
     readonly property color workspaceActive: Qt.alpha(accent, 0.90)
     readonly property color workspaceActiveText: accentText
-    readonly property color workspaceSpecial: Qt.alpha(accentDim, 0.24)
-    readonly property color workspaceSpecialHover: Qt.alpha(accentDim, 0.42)
+    readonly property color workspaceSpecial: Qt.alpha(tertiary, 0.24)
+    readonly property color workspaceSpecialHover: Qt.alpha(tertiary, 0.42)
+    readonly property color workspaceSpecialBorder: Qt.alpha(tertiary, 0.48)
+    readonly property color workspaceSpecialText: tertiary
+    readonly property color workspaceSpecialActive: Qt.alpha(tertiary, 0.92)
+    readonly property color workspaceSpecialActiveText: background
 
     // Power, recording & notification tones
     readonly property color dangerSurface: Qt.alpha(critical, 0.16)
