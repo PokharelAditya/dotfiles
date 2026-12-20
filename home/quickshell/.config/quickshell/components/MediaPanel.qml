@@ -743,7 +743,7 @@ FocusScope {
                             applyVol(event.x);
                     }
                     onWheel: event => {
-                        const d = Desktop.consumeLevelWheel(event, root.appVolWheelState, Settings.volumeStep, Settings.volumeTouchpadStep, 6);
+                        const d = Desktop.consumeLevelWheel(event, root.appVolWheelState, Settings.volumeStep, Settings.volumeTouchpadStep, 3);
                         if (d !== 0)
                             MediaService.adjustActiveAppVolumeBy(d);
                         event.accepted = true;

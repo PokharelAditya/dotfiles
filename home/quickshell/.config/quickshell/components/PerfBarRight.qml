@@ -10,7 +10,8 @@ import ".."
 PanelWindow {
     id: root
 
-    readonly property bool isMain: ShellState.isMainMonitor(screen?.name ?? "")
+    readonly property string outputName: screen ? String(screen.name) : ""
+    readonly property bool isMain: outputName.length > 0 && outputName === ShellState.mainMonitorName
     readonly property bool merging: ShellState.mode === "perf"
     readonly property bool baseEnabled: StateStore.loaded && isMain && ShellState.barsVisible && ShellState.perfBarsVisible && !ShellState.locked
 
@@ -22,9 +23,9 @@ PanelWindow {
     readonly property real screenW: (screen && screen.width > 0) ? screen.width : ShellState.mainScreenWidth
     readonly property real availableWidth: Math.max(0, (screenW - Settings.edgeMargin) - ShellState.mainBarRight - Settings.perfBarGap)
 
-    readonly property real fullWidth: (hasCpuFan ? 58 : 0) + (hasGpuFan ? 56 : 0) + (hasAnyFan ? 16 : 0) + 56 + 18
-    readonly property real mediumWidth: (hasCpuFan ? 46 : 0) + (hasGpuFan ? 44 : 0) + (hasAnyFan ? 14 : 0) + 54 + 16
-    readonly property real compactWidth: 66
+    readonly property real fullWidth: hasAnyFan ? (hasCpuFan && hasGpuFan ? 198 : 138) : 0
+    readonly property real mediumWidth: hasAnyFan ? (hasCpuFan && hasGpuFan ? 182 : 128) : 0
+    readonly property real compactWidth: 68
 
     // 2 = full RPM + mem%, 1 = compact k-RPM + mem%, 0 = mem% only, -1 = hidden
     readonly property int detailLevel: {
@@ -38,6 +39,7 @@ PanelWindow {
     }
 
     readonly property bool shown: baseEnabled && !merging && detailLevel >= 0
+    readonly property real measuredContentWidth: contentRow.implicitWidth
 
     function formatRpm(rpm: int, shortFmt: bool): string {
         if (rpm < 0)

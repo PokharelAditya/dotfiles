@@ -80,34 +80,30 @@ FocusScope {
         return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()];
     }
 
-    // Whole-panel wheel handler (Hyprland natural scroll for touchpad, vertical wheel for mouse!)
-    WheelHandler {
-        enabled: !root.editingCity && WeatherService.hourly.length > 0
-        acceptedDevices: PointerDevice.TouchPad | PointerDevice.Mouse
-        onWheel: event => {
-            if (!Desktop.isTouchpadWheel(event)) {
-                const raw = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x;
-                if (raw > 0)
-                    root.scrollHourlyBy(-120, true);
-                else if (raw < 0)
-                    root.scrollHourlyBy(120, true);
-                event.accepted = true;
-                return;
-            }
-            // Touchpad: same natural scroll direction as Hyprland!
-            // Swipe LEFT (dx < 0) or UP (dy < 0) -> content moves left -> later hours (+contentX)
-            // Swipe RIGHT (dx > 0) or DOWN (dy > 0) -> content moves right -> earlier hours (-contentX)
-            const px = event.pixelDelta.x;
-            const py = event.pixelDelta.y;
-            const ax = event.angleDelta.x;
-            const ay = event.angleDelta.y;
-            const usePx = (px !== 0 || py !== 0);
-            const dx = usePx ? px : (ax / 3.0);
-            const dy = usePx ? py : (ay / 3.0);
-            const primary = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
-            root.scrollHourlyBy(-primary * 4.0, false);
-            event.accepted = true;
+    function _handleHourlyWheel(event: var): bool {
+        if (editingCity || WeatherService.hourly.length === 0)
+            return false;
+        if (!Desktop.isTouchpadWheel(event)) {
+            const raw = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x;
+            if (raw > 0)
+                scrollHourlyBy(-120, true);
+            else if (raw < 0)
+                scrollHourlyBy(120, true);
+            return true;
         }
+        // Touchpad: same natural scroll direction as Hyprland!
+        // Swipe LEFT (dx < 0) or UP (dy < 0) -> content moves left -> later hours (+contentX)
+        // Swipe RIGHT (dx > 0) or DOWN (dy > 0) -> content moves right -> earlier hours (-contentX)
+        const px = event.pixelDelta.x;
+        const py = event.pixelDelta.y;
+        const ax = event.angleDelta.x;
+        const ay = event.angleDelta.y;
+        const usePx = (px !== 0 || py !== 0);
+        const dx = usePx ? px : (ax / 3.0);
+        const dy = usePx ? py : (ay / 3.0);
+        const primary = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
+        scrollHourlyBy(-primary * 4.0, false);
+        return true;
     }
 
     Column {
@@ -119,6 +115,16 @@ FocusScope {
         anchors.rightMargin: 16
         anchors.topMargin: 16
         spacing: 12
+
+        // Panel-wide wheel handler (mouse wheel / touchpad Hyprland natural scroll over any card)
+        WheelHandler {
+            enabled: !root.editingCity && WeatherService.hourly.length > 0
+            acceptedDevices: PointerDevice.TouchPad | PointerDevice.Mouse
+            onWheel: event => {
+                if (root._handleHourlyWheel(event))
+                    event.accepted = true;
+            }
+        }
 
         // Header: Location + City Search + Refresh + Close
         Item {
@@ -310,6 +316,15 @@ FocusScope {
             clip: true
             flickableDirection: Flickable.HorizontalFlick
             boundsBehavior: Flickable.StopAtBounds
+
+            // Dedicated wheel handler on the strip itself so touchpad horizontal swipe is boosted (not 0.25x slow!)
+            WheelHandler {
+                acceptedDevices: PointerDevice.TouchPad | PointerDevice.Mouse
+                onWheel: event => {
+                    if (root._handleHourlyWheel(event))
+                        event.accepted = true;
+                }
+            }
 
             Row {
                 id: hourlyRow

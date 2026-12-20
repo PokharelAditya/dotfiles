@@ -114,7 +114,7 @@ Row {
                 Desktop.toggleMute(false);
         }
         onWheelEvent: event => {
-            const delta = Desktop.consumeLevelWheel(event, root.volWheelState, Settings.volumeStep, Settings.volumeTouchpadStep, 6);
+            const delta = Desktop.consumeLevelWheel(event, root.volWheelState, Settings.volumeStep, Settings.volumeTouchpadStep, 3);
             if (delta !== 0)
                 Desktop.adjustVolumeBy(delta);
         }

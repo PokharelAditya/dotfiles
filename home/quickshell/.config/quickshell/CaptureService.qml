@@ -114,7 +114,7 @@ Singleton {
             ShellState.closeOverlay();
 
         if (mode === "region") {
-            regionPickProc.exec(["sh", "-c", "pkill -x slurp 2>/dev/null || true; sleep 0.28 && slurp -f '%wx%h+%x+%y'"]);
+            regionPickProc.exec(["sh", "-c", "pkill -x slurp 2>/dev/null || true; sleep 0.28 && slurp -f '%wx%h+%x+%y' < /dev/null"]);
             return;
         }
         const mon = Hyprland.focusedMonitor?.name || ShellState.mainMonitorName || "eDP-2";

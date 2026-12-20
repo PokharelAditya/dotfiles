@@ -134,7 +134,7 @@ Singleton {
             "            start_idx = i\n" +
             "            break\n" +
             "    hourly = []\n" +
-            "    for i in range(start_idx, min(start_idx + 8, len(h_times))):\n" +
+            "    for i in range(start_idx, min(start_idx + 24, len(h_times))):\n" +
             "        hourly.append({'time': h_times[i][11:16], 'temp': round(h_temps[i]), 'code': int(h_codes[i])})\n" +
             "    d_obj = w.get('daily', {})\n" +
             "    daily = []\n" +

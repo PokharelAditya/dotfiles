@@ -231,6 +231,16 @@ FocusScope {
                     NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                 }
 
+                WheelHandler {
+                    acceptedDevices: PointerDevice.TouchPad | PointerDevice.Mouse
+                    onWheel: event => {
+                        const d = Desktop.consumeLevelWheel(event, root.volWheelState, Settings.volumeStep, Settings.volumeTouchpadStep, 3);
+                        if (d !== 0)
+                            Desktop.adjustVolumeBy(d);
+                        event.accepted = true;
+                    }
+                }
+
                 Rectangle {
                     anchors.left: parent.left
                     anchors.top: parent.top
@@ -270,7 +280,7 @@ FocusScope {
                             apply(event.x);
                     }
                     onWheel: event => {
-                        const d = Desktop.consumeLevelWheel(event, root.volWheelState, Settings.volumeStep, Settings.volumeTouchpadStep, 6);
+                        const d = Desktop.consumeLevelWheel(event, root.volWheelState, Settings.volumeStep, Settings.volumeTouchpadStep, 3);
                         if (d !== 0)
                             Desktop.adjustVolumeBy(d);
                         event.accepted = true;
@@ -375,6 +385,16 @@ FocusScope {
                     NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                 }
 
+                WheelHandler {
+                    acceptedDevices: PointerDevice.TouchPad | PointerDevice.Mouse
+                    onWheel: event => {
+                        const d = Desktop.consumeLevelWheel(event, root.brightWheelState, Settings.brightnessStep, Settings.brightnessTouchpadStep, 3);
+                        if (d !== 0)
+                            Desktop.adjustBrightnessBy(d);
+                        event.accepted = true;
+                    }
+                }
+
                 Rectangle {
                     anchors.left: parent.left
                     anchors.top: parent.top
@@ -412,7 +432,7 @@ FocusScope {
                             apply(event.x);
                     }
                     onWheel: event => {
-                        const d = Desktop.consumeLevelWheel(event, root.brightWheelState, Settings.brightnessStep, Settings.brightnessTouchpadStep, 6);
+                        const d = Desktop.consumeLevelWheel(event, root.brightWheelState, Settings.brightnessStep, Settings.brightnessTouchpadStep, 3);
                         if (d !== 0)
                             Desktop.adjustBrightnessBy(d);
                         event.accepted = true;
@@ -473,6 +493,16 @@ FocusScope {
                     NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                 }
 
+                WheelHandler {
+                    acceptedDevices: PointerDevice.TouchPad | PointerDevice.Mouse
+                    onWheel: event => {
+                        const d = Desktop.consumeLevelWheel(event, root.kbdWheelState, 1, 1, 5);
+                        if (d !== 0)
+                            ProfileService.adjustKbdBacklight(d > 0 ? 1 : -1);
+                        event.accepted = true;
+                    }
+                }
+
                 Rectangle {
                     anchors.left: parent.left
                     anchors.top: parent.top
@@ -510,7 +540,7 @@ FocusScope {
                             apply(event.x);
                     }
                     onWheel: event => {
-                        const d = Desktop.consumeLevelWheel(event, root.kbdWheelState, 1, 1, 22);
+                        const d = Desktop.consumeLevelWheel(event, root.kbdWheelState, 1, 1, 5);
                         if (d !== 0)
                             ProfileService.adjustKbdBacklight(d > 0 ? 1 : -1);
                         event.accepted = true;

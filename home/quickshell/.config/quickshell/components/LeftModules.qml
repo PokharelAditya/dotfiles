@@ -324,7 +324,7 @@ Row {
                         else if (raw < 0)
                             MediaService.adjustBarAppVolumeBy(-Settings.volumeStep);
                     } else {
-                        const d = Desktop.consumeLevelWheel(event, appVolWheelState, Settings.volumeStep, Settings.volumeTouchpadStep, 6);
+                        const d = Desktop.consumeLevelWheel(event, appVolWheelState, Settings.volumeStep, Settings.volumeTouchpadStep, 3);
                         if (d !== 0)
                             MediaService.adjustBarAppVolumeBy(d);
                     }

@@ -116,10 +116,10 @@ Item {
         font.pixelSize: Settings.smallFontSize + 1
     }
 
-    readonly property real actionsWidth: actionsRow.visible ? (actionsRow.implicitWidth + 6) : 0
+    readonly property real actionsWidth: actionsRow.visible ? (actionsRow.implicitWidth + 14) : 0
     readonly property real desiredWidth: Math.max(
         240,
-        Math.min(540, Math.ceil(measureSummary.implicitWidth + (root.secondaryText ? measureBody.implicitWidth + 6 : 0) + actionsWidth + 78))
+        Math.min(540, Math.ceil(measureSummary.implicitWidth + (root.secondaryText ? measureBody.implicitWidth + 6 : 0) + actionsWidth + 86))
     )
 
     implicitWidth: desiredWidth
@@ -192,7 +192,7 @@ Item {
 
         // Single-line summary + body snippet (strictly fits inside 36px pill!)
         Item {
-            width: Math.max(80, parent.width - 58 - (actionsRow.visible ? (actionsRow.implicitWidth + 8) : 0))
+            width: Math.max(80, parent.width - 60 - (actionsRow.visible ? (actionsRow.implicitWidth + 8) : 0))
             height: parent.height
             anchors.verticalCenter: parent.verticalCenter
             clip: true

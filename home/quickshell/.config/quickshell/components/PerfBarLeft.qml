@@ -10,7 +10,8 @@ import ".."
 PanelWindow {
     id: root
 
-    readonly property bool isMain: ShellState.isMainMonitor(screen?.name ?? "")
+    readonly property string outputName: screen ? String(screen.name) : ""
+    readonly property bool isMain: outputName.length > 0 && outputName === ShellState.mainMonitorName
     readonly property bool merging: ShellState.mode === "perf"
     readonly property bool baseEnabled: StateStore.loaded && isMain && ShellState.barsVisible && ShellState.perfBarsVisible && !ShellState.locked
 
@@ -19,9 +20,9 @@ PanelWindow {
     readonly property real availableWidth: Math.max(0, ShellState.mainBarLeft - Settings.edgeMargin - Settings.perfBarGap)
 
     // Natural tight thresholds matching actual rendered content with °C (and no temp icon at detailLevel 0!)
-    readonly property real fullWidth: PerfService.dgpuAvailable ? 242 : 104
-    readonly property real mediumWidth: PerfService.dgpuAvailable ? 188 : 104
-    readonly property real compactWidth: PerfService.dgpuAvailable ? 116 : 62
+    readonly property real fullWidth: PerfService.dgpuAvailable ? 280 : 120
+    readonly property real mediumWidth: PerfService.dgpuAvailable ? 226 : 120
+    readonly property real compactWidth: PerfService.dgpuAvailable ? 134 : 74
 
     // 2 = full (CPU %+temp°C, GPU %+temp°C+vram), 1 = medium (drop vram), 0 = compact (<icon> <temp°C> only), -1 = hidden
     readonly property int detailLevel: {
@@ -35,6 +36,7 @@ PanelWindow {
     }
 
     readonly property bool shown: baseEnabled && !merging && detailLevel >= 0
+    readonly property real measuredContentWidth: contentRow.implicitWidth
 
     property bool windowShown: shown
     property bool slideIn: shown

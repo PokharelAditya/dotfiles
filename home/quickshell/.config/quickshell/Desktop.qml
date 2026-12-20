@@ -18,21 +18,26 @@ Singleton {
     function isTouchpadWheel(event: var): bool {
         if (!event)
             return false;
-        if (event.pixelDelta && (event.pixelDelta.x !== 0 || event.pixelDelta.y !== 0))
-            return true;
+        // On Wayland/Qt, mouse wheels have NoScrollPhase and angleDelta multiples of 120
+        // (even though Qt reports a generic "touchpad" QPointingDevice for all wl_pointer events).
+        // Touchpads carry scroll phases (Begin/Update/End) and smooth fractional deltas.
         if (event.phase !== undefined && event.phase !== Qt.NoScrollPhase)
             return true;
         const ax = Math.abs(event.angleDelta?.x ?? 0);
         const ay = Math.abs(event.angleDelta?.y ?? 0);
-        if ((ax > 0 && ax % 120 !== 0) || (ay > 0 && ay % 120 !== 0))
+        if (ay > 0 && ay % 120 === 0)
+            return false;
+        if (ax > 0 && ax % 120 === 0)
+            return false;
+        if (event.pixelDelta && (event.pixelDelta.x !== 0 || event.pixelDelta.y !== 0))
             return true;
-        return false;
+        return (ax > 0 || ay > 0);
     }
 
     // For Volume / Brightness / Kbd Backlight / App Volume:
-    // - Mouse: 1 notch = +/- mouseStep (scroll UP = +, scroll DOWN = -)
-    // - Touchpad horizontal: left swipe (dx < 0) = -, right swipe (dx > 0) = +
-    // - Touchpad vertical: opposite of Hyprland natural scroll -> up swipe (dy < 0) = +, down swipe (dy > 0) = -
+    // - Mouse: 1 notch = +/- mouseStep (wheel UP = +, wheel DOWN = -)
+    // - Touchpad horizontal: left swipe (angleDelta.x < 0) = -, right swipe = +
+    // - Touchpad vertical: opposite of Hyprland natural scroll -> swipe UP = +, swipe DOWN = -
     function consumeLevelWheel(event: var, state: var, mouseStep: int, tpStep: int, tpThreshold: real): int {
         if (!event)
             return 0;
@@ -49,13 +54,30 @@ Singleton {
         const ax = event.angleDelta?.x ?? 0;
         const ay = event.angleDelta?.y ?? 0;
         const usePx = (px !== 0 || py !== 0);
-        const dx = usePx ? px : ax;
-        const dy = usePx ? py : ay;
-        const signed = Math.abs(dx) >= Math.abs(dy) ? dx : -dy;
-        if (signed === 0)
+        const horizontal = usePx ? (Math.abs(px) >= Math.abs(py)) : (Math.abs(ax) >= Math.abs(ay));
+        const mag = usePx
+            ? Math.abs(horizontal ? px : py)
+            : Math.abs(horizontal ? ax : ay) / 3.0;
+        if (mag === 0)
             return 0;
-        const thresh = usePx ? tpThreshold : (tpThreshold * 3.0);
-        state.acc = (state.acc || 0) + signed;
+        // Direction from angleDelta (well-defined Qt sign), magnitude from pixelDelta when present:
+        // horizontal: negative x = left swipe = minus; vertical: negative y = up swipe = plus (opposite of natural scroll)
+        let sign = 0;
+        if (horizontal) {
+            if (ax > 0) sign = 1;
+            else if (ax < 0) sign = -1;
+            else if (px > 0) sign = 1;
+            else if (px < 0) sign = -1;
+        } else {
+            if (ay > 0) sign = -1;
+            else if (ay < 0) sign = 1;
+            else if (py > 0) sign = -1;
+            else if (py < 0) sign = 1;
+        }
+        if (sign === 0)
+            return 0;
+        const thresh = usePx ? tpThreshold : (tpThreshold * 8.0);
+        state.acc = (state.acc || 0) + sign * mag;
         const steps = Math.trunc(state.acc / thresh);
         if (steps !== 0) {
             state.acc -= steps * thresh;

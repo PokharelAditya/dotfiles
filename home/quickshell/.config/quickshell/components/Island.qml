@@ -273,7 +273,7 @@ PanelWindow {
 
     // Global maximum width rule: EVERY expanded panel / media / notification / focus pill
     // NEVER exceeds the bar's current width (minimum unaffected so compact pills stay compact!).
-    readonly property real barMaxWidth: Math.min(effectiveScreenWidth - 2 * Settings.edgeMargin, Math.max(240, barWidth))
+    readonly property real barMaxWidth: Math.min(effectiveScreenWidth - 2 * Settings.edgeMargin, barWidth)
 
     // Focus pill target width (strictly width-only shrink/resize; height stays locked at 36px!)
     readonly property real rawFocusWidth: {
@@ -342,13 +342,18 @@ PanelWindow {
         if (!isMain)
             return;
         ShellState.mainScreenWidth = effectiveScreenWidth;
-        ShellState.mainBarLeft = barLeft;
-        ShellState.mainBarRight = barRight;
-        ShellState.barX = barLeft;
-        ShellState.barY = Settings.topMargin;
-        ShellState.barWidth = barWidth;
-        ShellState.barHeight = Settings.barHeight;
-        ShellState.barRadius = Settings.barHeight / 2;
+        // Update resting bar geometry only while the bar itself is in resting bar mode.
+        // Focus pills (media/volume/brightness/kbd/toast) and expanded panels never alter the
+        // resting bar width, so perf bars stay flicker-free and panel max-width stays accurate!
+        if (activeMode === "bar" && !modeMorphing && effectiveFocusProgress < 0.01) {
+            ShellState.mainBarLeft = barLeft;
+            ShellState.mainBarRight = barRight;
+            ShellState.barX = barLeft;
+            ShellState.barY = Settings.topMargin;
+            ShellState.barWidth = barWidth;
+            ShellState.barHeight = Settings.barHeight;
+            ShellState.barRadius = Settings.barHeight / 2;
+        }
     }
 
     Component.onCompleted: Qt.callLater(syncBarGeometry)
@@ -356,6 +361,10 @@ PanelWindow {
     onBarLeftChanged: syncBarGeometry()
     onBarRightChanged: syncBarGeometry()
     onEffectiveScreenWidthChanged: syncBarGeometry()
+    onEffectiveFocusProgressChanged: {
+        if (effectiveFocusProgress < 0.01)
+            Qt.callLater(syncBarGeometry);
+    }
 
     readonly property bool allowPassThroughFocus: activeMode === "clipboard" && !!clipboardLoader.item?.allowPassThroughFocus
 
@@ -379,10 +388,16 @@ PanelWindow {
         islandWidth: island.width,
         islandHeight: island.height,
         barWidth: barWidth,
+        barMaxWidth: barMaxWidth,
+        leftWidth: leftContentWidth,
+        rightWidth: rightContentWidth,
+        wsWidth: workspaces.implicitWidth,
         surfaceHeight: root.height,
         exclusiveZone: root.exclusiveZone,
         morphing: modeMorphing,
         layer: WlrLayershell.layer,
+        keyboardFocus: WlrLayershell.keyboardFocus,
+        allowPassThroughFocus: root.allowPassThroughFocus,
         screenWidth: screen?.width,
         workspaceCenter: workspaces.x + workspaces.width / 2 + island.x,
         workspaces: workspaces.addresses,
@@ -501,7 +516,9 @@ PanelWindow {
             anchors.fill: parent
             enabled: root.isBar && !root.modeMorphing && root.effectiveFocusProgress < 0.05
             opacity: root.isPillBar ? Math.max(0, 1 - root.effectiveFocusProgress * 2.4) : 0
-            visible: opacity > 0.01
+            // Keep laid out (never visible:false) so resting bar geometry/implicitWidth stays
+            // completely stable during focus pills, toasts, and modal panels!
+            visible: true
 
             Behavior on opacity {
                 enabled: root.effectiveFocusProgress === 0
@@ -671,6 +688,7 @@ PanelWindow {
                     acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                     cursorShape: Qt.PointingHandCursor
                     property double lastWheelMs: 0
+                    property real tpTrackAcc: 0
                     property var mfVolState: ({ acc: 0 })
                     onClicked: event => {
                         if (event.button === Qt.RightButton || event.button === Qt.MiddleButton)
@@ -688,22 +706,36 @@ PanelWindow {
                         const isHorizontal = Math.abs(px !== 0 || py !== 0 ? px : ax) > Math.abs(px !== 0 || py !== 0 ? py : ay);
 
                         if (shiftHeld || isHorizontal) {
-                            const d = Desktop.consumeLevelWheel(event, mfVolState, Settings.volumeStep, Settings.volumeTouchpadStep, 6);
+                            const d = Desktop.consumeLevelWheel(event, mfVolState, Settings.volumeStep, Settings.volumeTouchpadStep, 3);
                             if (d !== 0)
                                 MediaService.adjustBarAppVolumeBy(d);
                             event.accepted = true;
                             return;
                         }
                         const now = Date.now();
-                        if (now - lastWheelMs < 180) {
-                            event.accepted = true;
-                            return;
+                        if (!isTp) {
+                            if (now - lastWheelMs >= 180) {
+                                lastWheelMs = now;
+                                if (ay > 0)
+                                    MediaService.barPrevious();
+                                else if (ay < 0)
+                                    MediaService.barNext();
+                            }
+                        } else {
+                            const dy = py !== 0 ? py : (ay / 3.0);
+                            tpTrackAcc += dy;
+                            if (Math.abs(tpTrackAcc) >= 20) {
+                                const dir = tpTrackAcc > 0 ? 1 : -1;
+                                tpTrackAcc = 0;
+                                if (now - lastWheelMs >= 260) {
+                                    lastWheelMs = now;
+                                    if (dir > 0)
+                                        MediaService.barPrevious();
+                                    else
+                                        MediaService.barNext();
+                                }
+                            }
                         }
-                        lastWheelMs = now;
-                        if (ay > 0)
-                            MediaService.barPrevious();
-                        else if (ay < 0)
-                            MediaService.barNext();
                         event.accepted = true;
                     }
                 }
@@ -716,7 +748,7 @@ PanelWindow {
                 visible: root.displayedFocusKind === "volume"
 
                 function handleVolWheel(event: var): void {
-                    const d = Desktop.consumeLevelWheel(event, root.volWheelState, Settings.volumeStep, Settings.volumeTouchpadStep, 6);
+                    const d = Desktop.consumeLevelWheel(event, root.volWheelState, Settings.volumeStep, Settings.volumeTouchpadStep, 3);
                     if (d !== 0)
                         Desktop.adjustVolumeBy(d);
                 }
@@ -853,7 +885,7 @@ PanelWindow {
                 visible: root.displayedFocusKind === "brightness"
 
                 function handleBrightWheel(event: var): void {
-                    const d = Desktop.consumeLevelWheel(event, root.brightWheelState, Settings.brightnessStep, Settings.brightnessTouchpadStep, 6);
+                    const d = Desktop.consumeLevelWheel(event, root.brightWheelState, Settings.brightnessStep, Settings.brightnessTouchpadStep, 3);
                     if (d !== 0)
                         Desktop.adjustBrightnessBy(d);
                 }
@@ -960,7 +992,7 @@ PanelWindow {
                 visible: root.displayedFocusKind === "kbd"
 
                 function handleKbdWheel(event: var): void {
-                    const d = Desktop.consumeLevelWheel(event, root.kbdWheelState, 1, 1, 22);
+                    const d = Desktop.consumeLevelWheel(event, root.kbdWheelState, 1, 1, 5);
                     if (d !== 0)
                         ProfileService.adjustKbdBacklight(d > 0 ? 1 : -1);
                 }

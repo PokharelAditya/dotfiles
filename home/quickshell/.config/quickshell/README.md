@@ -95,11 +95,11 @@ All commands use the prefix `quickshell ipc call island <command> [args...]`.
   - Deduplicates `playerctld` and follows `playerctld` MRU order so the most recent player is always shown in the bar and listed first in the panel.
   - Bar: left-click opens Media panel; right/middle-click toggles play/pause; vertical scroll skips prev/next track; horizontal touchpad swipe (`±1%`) or `Shift` + mouse wheel (`±5%`) adjusts that app's PipeWire stream volume.
   - Panel keys: `Tab`/`Shift+Tab` switch player, `Space` play/pause, `j`/`k` next/prev track, `h`/`l` seek `-10s`/`+10s`, `↑`/`↓` per-app volume `+5%`/`-5%`, `s` shuffle, `r` repeat cycle, `e` stop, `q`/`Esc` close.
-- **Sound**: Device-aware speaker/headphone icons with cut mute icons; left-click opens `pavucontrol`, right-click toggles mute, mouse scroll adjusts `±5%`, touchpad scroll adjusts `±1%`.
+- **Sound**: Device-aware speaker/headphone icons with cut mute icons; left-click opens `pavucontrol`, right-click toggles mute. Mouse wheel up/down adjusts `±5%`; touchpad adjusts `±1%` (horizontal left = `-`, right = `+`; vertical up = `+`, down = `-`, opposite of Hyprland natural scroll).
 - **ASUS Profile**: Left-click opens `rog-control-center`; right-click cycles profile mode.
 - **Battery**: Shows plug (``) at `100%` on AC (`AC`), lightning bolt (`󱐋`) while charging `<100%` (`Charging`), and level icon + `%` when unplugged (`Discharging`), with accurate battery health in the tooltip. Left-click opens Control Center; right-click opens Power Menu.
 - **Notifications**: Bell icon sits between the divider and system tray; left-click opens Notifications, right-click toggles DND. Notification toasts stay strictly `36px` tall, animate smoothly when replaced, and mark the notification read on manual dismissal (right-click, `×`, or `dismissToast`).
-- **Control Center**: Includes large horizontal sliders for Volume, Display Brightness, and ASUS Keyboard Backlight (with event-driven 36px focus pills for all three), plus the 3×3 tools grid.
+- **Control Center**: Includes large horizontal sliders for Volume, Display Brightness, and ASUS Keyboard Backlight (with event-driven 36px focus pills for all three), plus the 3×3 tools grid. Mouse wheel adjusts volume `±5%` and brightness `±10%`; touchpad scroll adjusts volume/brightness `±1%` with the same directions as the bar controls. Every slider, button, monitor switcher, DND toggle, and tool tile is clickable and stays capped to the bar's current width.
 
 ## Theme, Configuration & Private Data
 
@@ -116,3 +116,12 @@ Runtime/preferences and private histories are stored outside `~/.config/quickshe
 | Countdown/stopwatch state | `$XDG_STATE_HOME/quickshell/timers.json` |
 | Disposable thumbnails and weather cache | `$XDG_CACHE_HOME/quickshell/` |
 | Screenshots / recordings | `~/Pictures/` / `~/Videos/` |
+
+## Additional Notes
+
+- **Matugen**: The template is [`../skwd-wall-v2/matugen/custom/quickshell.json`](../skwd-wall-v2/matugen/custom/quickshell.json). Render it to `~/.config/quickshell/colors.json`; the palette reloads automatically.
+- **Notifications**: The native `NotificationServer` must own `org.freedesktop.Notifications` (do not run Dunst alongside it). History has no automatic age/count eviction; manual dismissal marks only that toast as read, while opening the Notifications panel marks all read.
+- **Clipboard & emojis**: Managed `wl-paste --watch` collectors store text/images via `cliphist` in `$XDG_STATE_HOME/quickshell/clipboard.db`; copied items marked sensitive are skipped. Multi-paste emojis use `wtype` into the focused window.
+- **Capture**: Screenshots and recordings use `gpu-screen-recorder`; region/window selection uses `slurp` and Hyprland geometry. Copy-only screenshots use a temporary file removed after `wl-copy` takes ownership.
+- **Timers & screen time**: Countdowns use absolute deadlines and survive sleep/reloads/boots; screen time pauses while locked, suspended, or idle for three minutes and records application classes/durations only (never window titles or URLs).
+- **Helpers**: `gpu-screen-recorder`, `ffprobe`, `slurp`, `hyprctl`, `jq`, `wl-clipboard` (`wl-copy`/`wl-paste`), `cliphist`, `wtype`, `cava`, `pavucontrol`, `brightnessctl`, `asusctl`, `rog-control-center`, `playerctl`/`playerctld`, Python with PyGObject and python-dbus, and Papirus-Dark icons.

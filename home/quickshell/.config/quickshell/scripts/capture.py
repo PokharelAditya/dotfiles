@@ -10,6 +10,10 @@ import tempfile
 
 
 def run(*args, **kwargs):
+    # Quickshell Process stdin is an open pipe; slurp blocks waiting for stdin EOF
+    # before mapping its selection overlay unless stdin is /dev/null (or input= is given).
+    if "input" not in kwargs:
+        kwargs.setdefault("stdin", subprocess.DEVNULL)
     return subprocess.run(args, capture_output=True, **kwargs)
 
 
