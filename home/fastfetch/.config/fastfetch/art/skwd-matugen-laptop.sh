@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
 
-~/.config/fastfetch/art/animate-laptop.sh BASE_COLOR='#384224' COLOR='#779933' CORE_COLOR='#b1e052' FRAMES=30 DELAY=5 WIDTH=40 CELL_PX=10
+~/.config/fastfetch/art/animate-laptop.sh BASE_COLOR='#2d2442' COLOR='#523399' CORE_COLOR='#7d52e0' FRAMES=30 DELAY=5 WIDTH=40 CELL_PX=10

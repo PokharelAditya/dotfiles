@@ -85,8 +85,8 @@ PanelWindow {
 
     Behavior on focusProgress {
         NumberAnimation {
-            duration: root.focusActive ? 225 : 280
-            easing.type: root.focusActive ? Easing.OutCubic : Easing.InOutCubic
+            duration: root.focusActive ? 280 : 320
+            easing.type: root.focusActive ? Easing.OutQuart : Easing.InOutCubic
         }
     }
 
@@ -236,8 +236,8 @@ PanelWindow {
         property: "morphProgress"
         from: 0
         to: 1
-        duration: root.isPillBar ? 180 : Settings.animationDuration
-        easing.type: Easing.OutCubic
+        duration: root.isPillBar ? Settings.panelCloseDuration : Settings.panelOpenDuration
+        easing.type: root.isPillBar ? Easing.InOutCubic : Easing.OutQuart
         onFinished: {
             root.modeMorphing = false;
             root.lastModalMode = "";
@@ -290,7 +290,7 @@ PanelWindow {
     property real animatedFocusWidth: rawFocusWidth
     Behavior on animatedFocusWidth {
         enabled: root.effectiveFocusProgress > 0.05
-        NumberAnimation { duration: 190; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: 250; easing.type: Easing.OutQuart }
     }
 
     readonly property real focusX: (effectiveScreenWidth - animatedFocusWidth) / 2
@@ -481,16 +481,16 @@ PanelWindow {
         clip: true
 
         Behavior on y {
-            NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: 320; easing.type: Easing.OutQuart }
         }
         Behavior on opacity {
-            NumberAnimation { duration: 200 }
+            NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
         }
         Behavior on color {
             ColorAnimation { duration: Settings.fastAnimationDuration }
         }
         Behavior on border.color {
-            ColorAnimation { duration: 180 }
+            ColorAnimation { duration: 220 }
         }
 
         // Subtle aesthetic inner tint glow during pill focus
@@ -1113,7 +1113,9 @@ PanelWindow {
             enabled: root.activeMode === "launcher"
             active: root.activeMode === "launcher" || (root.modeMorphing && root.lastModalMode === "launcher")
             opacity: root.activeMode === "launcher" ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 110 } }
+            scale: root.activeMode === "launcher" ? 1 : 0.97
+            Behavior on opacity { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutQuart } }
             sourceComponent: AppLauncher {}
         }
 
@@ -1125,7 +1127,9 @@ PanelWindow {
             enabled: root.activeMode === "notifications"
             active: root.activeMode === "notifications" || (root.modeMorphing && root.lastModalMode === "notifications")
             opacity: root.activeMode === "notifications" ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 110 } }
+            scale: root.activeMode === "notifications" ? 1 : 0.97
+            Behavior on opacity { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutQuart } }
             sourceComponent: NotificationHistory {}
         }
 
@@ -1137,7 +1141,9 @@ PanelWindow {
             enabled: root.activeMode === "power"
             active: root.activeMode === "power" || (root.modeMorphing && root.lastModalMode === "power")
             opacity: root.activeMode === "power" ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 110 } }
+            scale: root.activeMode === "power" ? 1 : 0.97
+            Behavior on opacity { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutQuart } }
             sourceComponent: PowerMenu {}
         }
 
@@ -1149,7 +1155,9 @@ PanelWindow {
             enabled: root.activeMode === "capture"
             active: root.activeMode === "capture" || (root.modeMorphing && root.lastModalMode === "capture")
             opacity: root.activeMode === "capture" ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 110 } }
+            scale: root.activeMode === "capture" ? 1 : 0.97
+            Behavior on opacity { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutQuart } }
             sourceComponent: CapturePanel {}
         }
 
@@ -1161,7 +1169,9 @@ PanelWindow {
             enabled: root.activeMode === "clipboard"
             active: root.activeMode === "clipboard" || (root.modeMorphing && root.lastModalMode === "clipboard")
             opacity: root.activeMode === "clipboard" ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 110 } }
+            scale: root.activeMode === "clipboard" ? 1 : 0.97
+            Behavior on opacity { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutQuart } }
             sourceComponent: ClipboardPanel {}
         }
 
@@ -1173,7 +1183,9 @@ PanelWindow {
             enabled: root.activeMode === "calculator"
             active: root.activeMode === "calculator" || (root.modeMorphing && root.lastModalMode === "calculator")
             opacity: root.activeMode === "calculator" ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 110 } }
+            scale: root.activeMode === "calculator" ? 1 : 0.97
+            Behavior on opacity { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutQuart } }
             sourceComponent: CalculatorPanel {}
         }
 
@@ -1185,7 +1197,9 @@ PanelWindow {
             enabled: root.activeMode === "media"
             active: root.activeMode === "media" || (root.modeMorphing && root.lastModalMode === "media")
             opacity: root.activeMode === "media" ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 110 } }
+            scale: root.activeMode === "media" ? 1 : 0.97
+            Behavior on opacity { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutQuart } }
             sourceComponent: MediaPanel {}
         }
 
@@ -1197,7 +1211,9 @@ PanelWindow {
             enabled: root.activeMode === "calendar"
             active: root.activeMode === "calendar" || (root.modeMorphing && root.lastModalMode === "calendar")
             opacity: root.activeMode === "calendar" ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 110 } }
+            scale: root.activeMode === "calendar" ? 1 : 0.97
+            Behavior on opacity { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutQuart } }
             sourceComponent: CalendarPanel {}
         }
 
@@ -1209,7 +1225,9 @@ PanelWindow {
             enabled: root.activeMode === "weather"
             active: root.activeMode === "weather" || (root.modeMorphing && root.lastModalMode === "weather")
             opacity: root.activeMode === "weather" ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 110 } }
+            scale: root.activeMode === "weather" ? 1 : 0.97
+            Behavior on opacity { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutQuart } }
             sourceComponent: WeatherPanel {}
         }
 
@@ -1221,7 +1239,9 @@ PanelWindow {
             enabled: root.activeMode === "timer"
             active: root.activeMode === "timer" || (root.modeMorphing && root.lastModalMode === "timer")
             opacity: root.activeMode === "timer" ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 110 } }
+            scale: root.activeMode === "timer" ? 1 : 0.97
+            Behavior on opacity { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutQuart } }
             sourceComponent: TimerScreenTimePanel {}
         }
 
@@ -1233,7 +1253,9 @@ PanelWindow {
             enabled: root.activeMode === "perf"
             active: root.activeMode === "perf" || (root.modeMorphing && root.lastModalMode === "perf")
             opacity: root.activeMode === "perf" ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 110 } }
+            scale: root.activeMode === "perf" ? 1 : 0.97
+            Behavior on opacity { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutQuart } }
             sourceComponent: PerformancePanel {}
         }
 
@@ -1245,7 +1267,9 @@ PanelWindow {
             enabled: root.activeMode === "controls"
             active: root.activeMode === "controls" || (root.modeMorphing && root.lastModalMode === "controls")
             opacity: root.activeMode === "controls" ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 110 } }
+            scale: root.activeMode === "controls" ? 1 : 0.97
+            Behavior on opacity { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutQuart } }
             sourceComponent: ControlCenterPanel {}
         }
     }

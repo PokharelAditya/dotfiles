@@ -17,8 +17,8 @@ Item {
 
     Behavior on progress {
         NumberAnimation {
-            duration: root.expanded ? Settings.animationDuration : 150
-            easing.type: Easing.OutCubic
+            duration: root.expanded ? Settings.animationDuration : 210
+            easing.type: root.expanded ? Easing.OutQuart : Easing.InOutCubic
         }
     }
 

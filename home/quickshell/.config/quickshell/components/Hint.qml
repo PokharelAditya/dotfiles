@@ -45,11 +45,21 @@ PopupWindow {
     }
 
     Rectangle {
+        id: card
         anchors.fill: parent
         radius: 10
         color: Theme.popup
         border.color: Theme.popupBorder
         border.width: 1
+        opacity: root.visible ? 1 : 0
+        scale: root.visible ? 1 : 0.94
+
+        Behavior on opacity {
+            NumberAnimation { duration: 170; easing.type: Easing.OutCubic }
+        }
+        Behavior on scale {
+            NumberAnimation { duration: 190; easing.type: Easing.OutQuart }
+        }
 
         Text {
             id: label

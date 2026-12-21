@@ -115,6 +115,16 @@ PopupWindow {
         border.width: 1
         border.color: Theme.popupBorder
         focus: true
+        opacity: root.visible ? 1 : 0
+        scale: root.visible ? 1 : 0.95
+        transformOrigin: Item.Top
+
+        Behavior on opacity {
+            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+        }
+        Behavior on scale {
+            NumberAnimation { duration: 220; easing.type: Easing.OutQuart }
+        }
 
         Keys.onEscapePressed: root.visible = false
         Keys.onLeftPressed: root.back()

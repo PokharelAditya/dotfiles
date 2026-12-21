@@ -300,7 +300,6 @@ ShellRoot {
                 kbdAvailable: ProfileService.kbdAvailable,
                 kbdLevel: ProfileService.kbdLevel,
                 kbdLabel: ProfileService.kbdLabel,
-                clipboardPending: ClipboardService._pendingEmoji,
                 audioIcon: Desktop.audioIcon,
                 isHeadphones: Desktop.isHeadphones,
                 mediaPlaying: MediaService.isPlaying,

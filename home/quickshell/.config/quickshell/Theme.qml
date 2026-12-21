@@ -20,11 +20,51 @@ Singleton {
         onLoaded: root._parseColors(text())
     }
 
+    // Allow JSONC-style // and /* */ comments in Matugen-rendered palettes
+    function _stripJsonComments(raw: string): string {
+        let out = "";
+        let inString = false;
+        let escaped = false;
+        for (let i = 0; i < raw.length; i++) {
+            const ch = raw[i];
+            if (inString) {
+                out += ch;
+                if (escaped)
+                    escaped = false;
+                else if (ch === "\\")
+                    escaped = true;
+                else if (ch === "\"")
+                    inString = false;
+                continue;
+            }
+            if (ch === "\"") {
+                inString = true;
+                out += ch;
+                continue;
+            }
+            if (ch === "/" && raw[i + 1] === "/") {
+                while (i < raw.length && raw[i] !== "\n")
+                    i++;
+                out += "\n";
+                continue;
+            }
+            if (ch === "/" && raw[i + 1] === "*") {
+                i += 2;
+                while (i < raw.length && !(raw[i] === "*" && raw[i + 1] === "/"))
+                    i++;
+                i++;
+                continue;
+            }
+            out += ch;
+        }
+        return out;
+    }
+
     function _parseColors(raw: string): void {
         if (!raw || raw.trim() === "")
             return;
         try {
-            const parsed = JSON.parse(raw);
+            const parsed = JSON.parse(_stripJsonComments(raw));
             if (parsed && typeof parsed === "object")
                 _palette = parsed;
         } catch (e) {

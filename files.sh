@@ -8,6 +8,7 @@ PRIVATE_HOME_FILES=(
     ".config/omniroute"
     ".config/sunshine"
     ".config/kdeconnect"
+    ".local/share/metrolist/automatic-backups"
     ".config/YouTube Music/config.json"
     ".config/ytm-player"
     ".zsh_history"

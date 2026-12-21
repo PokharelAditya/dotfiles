@@ -61,13 +61,15 @@ Singleton {
     readonly property int controlCenterWidth: 470
     readonly property int controlCenterHeight: 396
 
-    // Timings (ms)
-    readonly property int animationDuration: 230
-    readonly property int fastAnimationDuration: 130
-    readonly property int osdHoldMs: 1800
-    readonly property int trayHoverCloseMs: 320
+    // Timings (ms) — natural, silky, unhurried motion
+    readonly property int animationDuration: 300
+    readonly property int fastAnimationDuration: 165
+    readonly property int panelOpenDuration: 320
+    readonly property int panelCloseDuration: 240
+    readonly property int osdHoldMs: 1850
+    readonly property int trayHoverCloseMs: 340
     readonly property int notificationTimeoutMs: 5000
-    readonly property int tooltipDelay: 450
+    readonly property int tooltipDelay: 420
 
     // Formats & system controls
     readonly property string timeFormat: "h:mm AP"

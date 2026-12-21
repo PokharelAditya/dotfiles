@@ -18,7 +18,7 @@
       "handMoveRibbon": true,
       "handMoveShuffle": true,
       "handMoveSpiral": true,
-      "lastAppliedKey": "we:1880562600",
+      "lastAppliedKey": "video:Videos/GTR-Silver.mp4",
       "roundCorners": false,
       "savedLayouts": [
         {
@@ -182,6 +182,14 @@
     {
       "enabled": true,
       "livePreview": false,
+      "name": "quickshell",
+      "output": "~/.config/quickshell/colors.json",
+      "reload": "quickshell ipc call island reload",
+      "template": "~/.config/skwd-wall-v2/matugen/custom/quickshell.json"
+    },
+    {
+      "enabled": true,
+      "livePreview": false,
       "name": "kitty",
       "output": "~/.config/kitty/themes/skwd-matugen.conf",
       "reload": "python3 ~/.config/skwd-wall-v2/matugen/custom/tint-colors.py ~/.config/kitty/themes/skwd-matugen.conf",
@@ -194,6 +202,13 @@
       "output": "~/.config/fastfetch/art/skwd-matugen-laptop.sh",
       "reload": "~/.config/fastfetch/art/skwd-matugen-laptop.sh",
       "template": "~/.config/skwd-wall-v2/matugen/custom/fastfetch.sh"
+    },
+    {
+      "enabled": true,
+      "livePreview": false,
+      "name": "metrolist",
+      "output": "~/.config/metrolist/matugen.properties",
+      "template": "~/.config/skwd-wall-v2/matugen/custom/metrolist.properties"
     }
   ],
   "launch": {

@@ -90,7 +90,7 @@ local specialWorkspaces = {
 		key = "Escape",
 	},
 	["♬"] = {
-		app = "pear-desktop",
+		app = "metrolist",
 		monitors = {
 			{ name = "huaweiTab", full = 2 },
 			{ name = "lenovoMonitor", full = 1 },

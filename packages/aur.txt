@@ -7,9 +7,9 @@ digital-logic-sim-bin v2.1.6-1
 discover-overlay 0.7.8-1
 downgrade 12.0.4-1
 grub-customizer 5.2.8-2
+metrolist-desktop-bin 14.2.0-1
 mpvpaper 1.9-1
 omniroute-bin 3.8.55-2
-pear-desktop 3.12.1-1
 postman-bin 12.40.4-1
 puddletag 2.5.0-2
 qt6ct-kde 0.11-8

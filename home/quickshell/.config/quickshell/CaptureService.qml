@@ -10,6 +10,7 @@ Singleton {
     id: root
 
     property bool busy: false
+    property int screenshotDelaySec: 0 // 0 | 3 | 5 seconds delay before capture
     property bool recording: false
     property int recordSeconds: 0
     property string recordFilePath: ""
@@ -26,6 +27,15 @@ Singleton {
         return (mins < 10 ? "0" : "") + mins + ":" + (secs < 10 ? "0" : "") + secs;
     }
 
+    function cycleScreenshotDelay(): void {
+        if (screenshotDelaySec === 0)
+            screenshotDelaySec = 3;
+        else if (screenshotDelaySec === 3)
+            screenshotDelaySec = 5;
+        else
+            screenshotDelaySec = 0;
+    }
+
     function takeScreenshot(mode: string): void {
         if (busy || ShellState.locked)
             return;
@@ -40,8 +50,9 @@ Singleton {
         const copyFlag = StateStore.screenshotCopy ? "1" : "0";
         const mon = Hyprland.focusedMonitor?.name || ShellState.mainMonitorName || "";
         pendingShotArgs = ["python3", captureScript, mode, saveFlag, copyFlag, mon];
-        // Wait until modal collapse & Exclusive focus release have finished before launching slurp/gsr
-        shotDelayTimer.interval = wasOpen ? 280 : 15;
+        // Wait until modal collapse & Exclusive focus release have finished (+ optional user delay)
+        const baseWait = wasOpen ? 300 : 15;
+        shotDelayTimer.interval = baseWait + screenshotDelaySec * 1000;
         shotDelayTimer.restart();
     }
 

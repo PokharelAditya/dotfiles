@@ -47,7 +47,12 @@ FocusScope {
                         radius: 15
                         color: active ? Theme.chipActive : tabMouse.containsMouse ? Theme.hover : Theme.chipSurface
                         border.width: 1
-                        border.color: active ? Theme.borderStrong : Theme.transparent
+                        border.color: active ? Theme.borderStrong : tabMouse.containsMouse ? Theme.border : Theme.transparent
+                        scale: tabMouse.pressed ? Theme.pressedScale : 1
+
+                        Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                        Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                        Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
 
                         Row {
                             id: tabRow
@@ -85,13 +90,51 @@ FocusScope {
                 }
             }
 
-            Text {
+            // Screenshot delay chip (0s / 3s / 5s)
+            Rectangle {
+                visible: !root.isRecord
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Capture"
-                color: Theme.subtle
-                font.family: Theme.fontFamily
-                font.pixelSize: Settings.smallFontSize
+                width: delayRow.implicitWidth + 16
+                height: 26
+                radius: 13
+                color: CaptureService.screenshotDelaySec > 0 ? Theme.chipActive : delayMouse.containsMouse ? Theme.hover : Theme.chipSurface
+                border.width: 1
+                border.color: CaptureService.screenshotDelaySec > 0 ? Theme.borderStrong : delayMouse.containsMouse ? Theme.borderStrong : Theme.border
+                scale: delayMouse.pressed ? Theme.pressedScale : 1
+
+                Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
+
+                Row {
+                    id: delayRow
+                    anchors.centerIn: parent
+                    spacing: 5
+                    Text {
+                        text: "󱎫"
+                        color: CaptureService.screenshotDelaySec > 0 ? Theme.accent : Theme.subtle
+                        font.family: Theme.iconFont
+                        font.pixelSize: 13
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Text {
+                        text: CaptureService.screenshotDelaySec > 0 ? (CaptureService.screenshotDelaySec + "s delay") : "Instant"
+                        color: CaptureService.screenshotDelaySec > 0 ? Theme.foreground : Theme.muted
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+
+                MouseArea {
+                    id: delayMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: CaptureService.cycleScreenshotDelay()
+                }
             }
         }
 
@@ -121,8 +164,11 @@ FocusScope {
                         color: cardMouse.pressed ? Theme.pressed : cardMouse.containsMouse ? Theme.hover : Theme.chipSurface
                         border.width: 1
                         border.color: cardMouse.containsMouse ? Theme.borderStrong : Theme.border
+                        scale: cardMouse.pressed ? Theme.pressedScale : 1
 
                         Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                        Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                        Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
 
                         Column {
                             anchors.centerIn: parent
@@ -175,10 +221,15 @@ FocusScope {
                     width: (parent.width - 10) / 2
                     height: 44
                     radius: 12
-                    color: StateStore.screenshotSave ? Theme.chipActive : Theme.chipSurface
+                    color: StateStore.screenshotSave ? Theme.chipActive : saveMouse.containsMouse ? Theme.hover : Theme.chipSurface
                     border.width: 1
-                    border.color: StateStore.screenshotSave ? Theme.borderStrong : Theme.border
+                    border.color: StateStore.screenshotSave || saveMouse.containsMouse ? Theme.borderStrong : Theme.border
                     opacity: (StateStore.screenshotSave && !StateStore.screenshotCopy) ? 0.92 : 1.0
+                    scale: saveMouse.pressed ? Theme.pressedScale : 1
+
+                    Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                    Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                    Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
 
                     Row {
                         anchors.centerIn: parent
@@ -211,7 +262,9 @@ FocusScope {
                     }
 
                     MouseArea {
+                        id: saveMouse
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: StateStore.toggleScreenshotSave()
                     }
@@ -222,10 +275,15 @@ FocusScope {
                     width: (parent.width - 10) / 2
                     height: 44
                     radius: 12
-                    color: StateStore.screenshotCopy ? Theme.chipActive : Theme.chipSurface
+                    color: StateStore.screenshotCopy ? Theme.chipActive : copyMouse.containsMouse ? Theme.hover : Theme.chipSurface
                     border.width: 1
-                    border.color: StateStore.screenshotCopy ? Theme.borderStrong : Theme.border
+                    border.color: StateStore.screenshotCopy || copyMouse.containsMouse ? Theme.borderStrong : Theme.border
                     opacity: (StateStore.screenshotCopy && !StateStore.screenshotSave) ? 0.92 : 1.0
+                    scale: copyMouse.pressed ? Theme.pressedScale : 1
+
+                    Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                    Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                    Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
 
                     Row {
                         anchors.centerIn: parent
@@ -258,7 +316,9 @@ FocusScope {
                     }
 
                     MouseArea {
+                        id: copyMouse
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: StateStore.toggleScreenshotCopy()
                     }
@@ -292,6 +352,11 @@ FocusScope {
                         color: recCardMouse.pressed ? Theme.pressed : recCardMouse.containsMouse ? Theme.hover : Theme.chipSurface
                         border.width: 1
                         border.color: recCardMouse.containsMouse ? Theme.borderStrong : Theme.border
+                        scale: recCardMouse.pressed ? Theme.pressedScale : 1
+
+                        Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                        Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                        Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
 
                         Column {
                             anchors.centerIn: parent
@@ -339,9 +404,18 @@ FocusScope {
                 width: parent.width
                 height: 112
                 radius: 16
-                color: Qt.alpha(Theme.recording, 0.16)
+                color: stopMouse.pressed
+                    ? Qt.alpha(Theme.recording, 0.28)
+                    : stopMouse.containsMouse
+                        ? Qt.alpha(Theme.recording, 0.22)
+                        : Qt.alpha(Theme.recording, 0.16)
                 border.width: 1
-                border.color: Qt.alpha(Theme.recording, 0.5)
+                border.color: Qt.alpha(Theme.recording, stopMouse.containsMouse ? 0.72 : 0.5)
+                scale: stopMouse.pressed ? Theme.pressedScale : 1
+
+                Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
 
                 Row {
                     anchors.centerIn: parent
@@ -375,7 +449,9 @@ FocusScope {
                 }
 
                 MouseArea {
+                    id: stopMouse
                     anchors.fill: parent
+                    hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         CaptureService.stopRecording();
@@ -393,9 +469,14 @@ FocusScope {
                     width: (parent.width - 24) / 4
                     height: 44
                     radius: 12
-                    color: StateStore.recordAudioOutput ? Theme.chipActive : Theme.chipSurface
+                    color: StateStore.recordAudioOutput ? Theme.chipActive : sysMouse.containsMouse ? Theme.hover : Theme.chipSurface
                     border.width: 1
-                    border.color: StateStore.recordAudioOutput ? Theme.borderStrong : Theme.border
+                    border.color: StateStore.recordAudioOutput || sysMouse.containsMouse ? Theme.borderStrong : Theme.border
+                    scale: sysMouse.pressed ? Theme.pressedScale : 1
+
+                    Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                    Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                    Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
 
                     Row {
                         anchors.centerIn: parent
@@ -404,7 +485,9 @@ FocusScope {
                         Text { text: "System"; color: StateStore.recordAudioOutput ? Theme.foreground : Theme.muted; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
                     }
                     MouseArea {
+                        id: sysMouse
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             StateStore.recordAudioOutput = !StateStore.recordAudioOutput;
@@ -417,9 +500,14 @@ FocusScope {
                     width: (parent.width - 24) / 4
                     height: 44
                     radius: 12
-                    color: StateStore.recordAudioInput ? Theme.chipActive : Theme.chipSurface
+                    color: StateStore.recordAudioInput ? Theme.chipActive : micMouse.containsMouse ? Theme.hover : Theme.chipSurface
                     border.width: 1
-                    border.color: StateStore.recordAudioInput ? Theme.borderStrong : Theme.border
+                    border.color: StateStore.recordAudioInput || micMouse.containsMouse ? Theme.borderStrong : Theme.border
+                    scale: micMouse.pressed ? Theme.pressedScale : 1
+
+                    Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                    Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                    Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
 
                     Row {
                         anchors.centerIn: parent
@@ -428,7 +516,9 @@ FocusScope {
                         Text { text: "Mic"; color: StateStore.recordAudioInput ? Theme.foreground : Theme.muted; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
                     }
                     MouseArea {
+                        id: micMouse
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             StateStore.recordAudioInput = !StateStore.recordAudioInput;
@@ -441,9 +531,14 @@ FocusScope {
                     width: (parent.width - 24) / 4
                     height: 44
                     radius: 12
-                    color: Theme.chipSurface
+                    color: fpsMouse.containsMouse ? Theme.hover : Theme.chipSurface
                     border.width: 1
-                    border.color: Theme.border
+                    border.color: fpsMouse.containsMouse ? Theme.borderStrong : Theme.border
+                    scale: fpsMouse.pressed ? Theme.pressedScale : 1
+
+                    Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                    Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                    Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
 
                     Text {
                         anchors.centerIn: parent
@@ -454,7 +549,9 @@ FocusScope {
                         font.weight: Font.DemiBold
                     }
                     MouseArea {
+                        id: fpsMouse
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             StateStore.recordFps = StateStore.recordFps === 60 ? 30 : 60;
@@ -467,9 +564,14 @@ FocusScope {
                     width: (parent.width - 24) / 4
                     height: 44
                     radius: 12
-                    color: Theme.chipSurface
+                    color: qualityMouse.containsMouse ? Theme.hover : Theme.chipSurface
                     border.width: 1
-                    border.color: Theme.border
+                    border.color: qualityMouse.containsMouse ? Theme.borderStrong : Theme.border
+                    scale: qualityMouse.pressed ? Theme.pressedScale : 1
+
+                    Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                    Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                    Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
 
                     Text {
                         anchors.centerIn: parent
@@ -480,7 +582,9 @@ FocusScope {
                         font.weight: Font.DemiBold
                     }
                     MouseArea {
+                        id: qualityMouse
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             StateStore.recordQuality = StateStore.recordQuality === "very_high" ? "high" : "very_high";

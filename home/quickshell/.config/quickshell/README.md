@@ -99,7 +99,8 @@ All commands use the prefix `quickshell ipc call island <command> [args...]`.
 - **ASUS Profile**: Left-click opens `rog-control-center`; right-click cycles profile mode.
 - **Battery**: Shows plug (``) at `100%` on AC (`AC`), lightning bolt (`󱐋`) while charging `<100%` (`Charging`), and level icon + `%` when unplugged (`Discharging`), with accurate battery health in the tooltip. Left-click opens Control Center; right-click opens Power Menu.
 - **Notifications**: Bell icon sits between the divider and system tray; left-click opens Notifications, right-click toggles DND. Notification toasts stay strictly `36px` tall, animate smoothly when replaced, and mark the notification read on manual dismissal (right-click, `×`, or `dismissToast`).
-- **Control Center**: Includes large horizontal sliders for Volume, Display Brightness, and ASUS Keyboard Backlight (with event-driven 36px focus pills for all three), plus the 3×3 tools grid. Mouse wheel adjusts volume `±5%` and brightness `±10%`; touchpad scroll adjusts volume/brightness `±1%` with the same directions as the bar controls. Every slider, button, monitor switcher, DND toggle, and tool tile is clickable and stays capped to the bar's current width.
+- **Control Center**: Header includes a live ASUS Power Profile quick-pill (left-click cycles Quiet / Balanced / Performance, right-click opens `rog-control-center`) and a monitor switcher when multiple displays are connected. Body includes large horizontal sliders for Volume, Display Brightness, and ASUS Keyboard Backlight (with event-driven 36px focus pills for all three), plus the 3×3 tools grid. Mouse wheel adjusts volume `±5%` and brightness `±10%`; touchpad scroll adjusts volume/brightness `±1%` with the same directions as the bar controls. Every slider, button, monitor switcher, DND toggle, and tool tile is clickable and stays capped to the bar's current width.
+- **Capture Panel**: Screenshot tab offers Region / Window / Active Monitor capture, Save/Copy toggles, and an `Instant` / `3s delay` / `5s delay` timer chip for delayed screenshots. Record tab offers Monitor / Region recording, System audio, Mic, `30/60 FPS`, and `High/High+` quality toggles. All controls stay capped to the bar's current width.
 
 ## Theme, Configuration & Private Data
 
@@ -119,7 +120,7 @@ Runtime/preferences and private histories are stored outside `~/.config/quickshe
 
 ## Additional Notes
 
-- **Matugen**: The template is [`../skwd-wall-v2/matugen/custom/quickshell.json`](../skwd-wall-v2/matugen/custom/quickshell.json). Render it to `~/.config/quickshell/colors.json`; the palette reloads automatically.
+- **Matugen**: The template is [`../skwd-wall-v2/matugen/custom/quickshell.json`](../skwd-wall-v2/matugen/custom/quickshell.json) (palette keys match `Theme.qml`; its output path and reload command are commented out in the template). Render it to `~/.config/quickshell/colors.json`; `Theme.qml` watches the file, tolerates JSONC comments, and reloads the palette automatically.
 - **Notifications**: The native `NotificationServer` must own `org.freedesktop.Notifications` (do not run Dunst alongside it). History has no automatic age/count eviction; manual dismissal marks only that toast as read, while opening the Notifications panel marks all read.
 - **Clipboard & emojis**: Managed `wl-paste --watch` collectors store text/images via `cliphist` in `$XDG_STATE_HOME/quickshell/clipboard.db`; copied items marked sensitive are skipped. Multi-paste emojis use `wtype` into the focused window.
 - **Capture**: Screenshots and recordings use `gpu-screen-recorder`; region/window selection uses `slurp` and Hyprland geometry. Copy-only screenshots use a temporary file removed after `wl-copy` takes ownership.

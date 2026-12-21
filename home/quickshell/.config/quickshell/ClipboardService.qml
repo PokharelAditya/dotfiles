@@ -11,7 +11,9 @@ Singleton {
     property var emojis: []
     property bool loading: false
     property bool watchersReady: false
+    property bool _refreshQueued: false
     property string _pendingEmoji: ""
+    property var _emojiQueue: []
     readonly property string script: Qt.resolvedUrl("scripts/clipboard.py").toString().replace(/^file:\/\//, "")
 
     // Clean any orphaned wl-paste watchers from prior crashes before launching strictly 2 fresh ones
@@ -25,16 +27,30 @@ Singleton {
     Process {
         command: ["wl-paste", "--type", "text", "--watch", "python3", root.script, "store"]
         running: root.watchersReady
+        stdout: SplitParser {
+            onRead: line => {
+                if (line.trim() === "stored" && ShellState.mode === "clipboard")
+                    root.refresh();
+            }
+        }
     }
 
     Process {
         command: ["wl-paste", "--type", "image", "--watch", "python3", root.script, "store"]
         running: root.watchersReady
+        stdout: SplitParser {
+            onRead: line => {
+                if (line.trim() === "stored" && ShellState.mode === "clipboard")
+                    root.refresh();
+            }
+        }
     }
 
     function refresh(): void {
-        if (listProc.running)
+        if (listProc.running) {
+            _refreshQueued = true;
             return;
+        }
         loading = true;
         listProc.exec(["python3", script, "list"]);
     }
@@ -56,20 +72,45 @@ Singleton {
             deleteProc.exec(["python3", script, "wipe"]);
     }
 
+    // wtype's text mode silently drops non-ASCII keysyms; emoji must be sent as
+    // XKB Unicode keysyms (-k U1F600 ...) one per Unicode codepoint.
+    function emojiWtypeArgs(emoji: string): var {
+        const args = ["wtype"];
+        let i = 0;
+        while (i < emoji.length) {
+            const cp = emoji.codePointAt(i);
+            args.push("-k", "U" + cp.toString(16).toUpperCase());
+            i += cp > 0xFFFF ? 2 : 1;
+        }
+        return args;
+    }
+
     function typeEmoji(emoji: string, closeFirst: bool): void {
-        if (!emoji || typeProc.running)
+        if (!emoji)
             return;
         StateStore.addRecentEmoji(emoji);
-        _pendingEmoji = emoji;
+        _emojiQueue = _emojiQueue.concat([emoji]);
         if (closeFirst)
             ShellState.closeOverlay();
-        typeDelay.restart();
+        if (!typeProc.running && !typeDelay.running) {
+            typeDelay.interval = closeFirst ? 150 : 90;
+            typeDelay.restart();
+        }
+    }
+
+    function _pumpEmojiQueue(): void {
+        if (typeProc.running || _emojiQueue.length === 0)
+            return;
+        const next = _emojiQueue[0];
+        _emojiQueue = _emojiQueue.slice(1);
+        _pendingEmoji = next;
+        typeProc.exec(emojiWtypeArgs(next));
     }
 
     Timer {
         id: typeDelay
         interval: 90
-        onTriggered: typeProc.exec(["wtype", "--", root._pendingEmoji])
+        onTriggered: root._pumpEmojiQueue()
     }
 
     FileView {
@@ -93,7 +134,13 @@ Singleton {
                 } catch (e) {}
             }
         }
-        onExited: root.loading = false
+        onExited: {
+            root.loading = false;
+            if (root._refreshQueued) {
+                root._refreshQueued = false;
+                root.refresh();
+            }
+        }
     }
 
     Process { id: deleteProc; onExited: root.refresh() }
@@ -103,6 +150,10 @@ Singleton {
         onExited: (code, status) => {
             if (code !== 0)
                 Notifications.pushInternal("Emojis", "Could not type emoji", "wtype needs the compositor's virtual keyboard protocol.");
+            if (root._emojiQueue.length > 0) {
+                typeDelay.interval = 35;
+                typeDelay.restart();
+            }
         }
     }
 }

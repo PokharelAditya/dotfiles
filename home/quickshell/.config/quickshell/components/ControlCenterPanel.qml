@@ -155,15 +155,77 @@ FocusScope {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 6
 
+                // ASUS Power Profile quick-pill (Left-click cycles, Right-click opens rog-control-center)
+                Rectangle {
+                    visible: ProfileService.available
+                    width: profRow.implicitWidth + 14
+                    height: 26
+                    radius: 13
+                    color: profMouse.pressed ? Theme.pressed : profMouse.containsMouse ? Theme.hover : Theme.chipSurface
+                    border.width: 1
+                    border.color: profMouse.containsMouse ? Theme.borderStrong : Theme.border
+                    scale: profMouse.pressed ? Theme.pressedScale : 1
+
+                    Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                    Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                    Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
+
+                    Row {
+                        id: profRow
+                        anchors.centerIn: parent
+                        spacing: 5
+                        Text {
+                            text: ProfileService.icon
+                            color: ProfileService.profile === "performance"
+                                ? Theme.warning
+                                : ProfileService.profile === "quiet"
+                                    ? Theme.tertiary
+                                    : Theme.accent
+                            font.family: Theme.iconFont
+                            font.pixelSize: 13
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Text {
+                            text: ProfileService.label
+                            color: Theme.foreground
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    MouseArea {
+                        id: profMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: event => {
+                            if (event.button === Qt.RightButton) {
+                                ShellState.closeOverlay();
+                                ProfileService.openRogControl();
+                            } else {
+                                ProfileService.cycle();
+                            }
+                        }
+                    }
+                }
+
                 // Main Monitor Switcher (only shown when >1 display is connected)
                 Rectangle {
                     visible: Quickshell.screens.length > 1
                     width: monRow.implicitWidth + 14
                     height: 26
                     radius: 13
-                    color: monMouse.containsMouse ? Theme.hover : Theme.chipSurface
+                    color: monMouse.pressed ? Theme.pressed : monMouse.containsMouse ? Theme.hover : Theme.chipSurface
                     border.width: 1
-                    border.color: Theme.border
+                    border.color: monMouse.containsMouse ? Theme.borderStrong : Theme.border
+                    scale: monMouse.pressed ? Theme.pressedScale : 1
+
+                    Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                    Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                    Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
 
                     Row {
                         id: monRow
@@ -187,7 +249,11 @@ FocusScope {
                     width: 26
                     height: 26
                     radius: 13
-                    color: closeMouse.containsMouse ? Theme.hover : Theme.chipSurface
+                    color: closeMouse.pressed ? Theme.pressed : closeMouse.containsMouse ? Theme.hover : Theme.chipSurface
+                    scale: closeMouse.pressed ? Theme.pressedScale : 1
+
+                    Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                    Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
 
                     Text {
                         anchors.centerIn: parent
@@ -224,6 +290,7 @@ FocusScope {
                 border.color: volDragArea.containsMouse || volDragArea.pressed ? Theme.borderStrong : Theme.border
                 clip: true
 
+                Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
                 readonly property real ratio: Desktop.muted ? 0 : Math.max(0, Math.min(1, Desktop.volume / 100.0))
                 property real displayRatio: ratio
                 Behavior on displayRatio {
@@ -378,6 +445,7 @@ FocusScope {
                 border.color: brightDragArea.containsMouse || brightDragArea.pressed ? Theme.borderStrong : Theme.border
                 clip: true
 
+                Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
                 readonly property real ratio: Math.max(0, Math.min(1, Desktop.brightness / 100.0))
                 property real displayRatio: ratio
                 Behavior on displayRatio {
@@ -484,6 +552,7 @@ FocusScope {
                 border.color: kbdDragArea.containsMouse || kbdDragArea.pressed ? Theme.borderStrong : Theme.border
                 clip: true
 
+                Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
                 readonly property real ratio: ProfileService.kbdMax > 0
                     ? Math.max(0, Math.min(1, ProfileService.kbdLevel / ProfileService.kbdMax))
                     : 0

@@ -140,9 +140,12 @@ PanelWindow {
 
         Behavior on x {
             NumberAnimation {
-                duration: root.merging ? 300 : 280
-                easing.type: root.merging ? Easing.InOutCubic : Easing.OutCubic
+                duration: root.merging ? 340 : 310
+                easing.type: root.merging ? Easing.InOutCubic : Easing.OutQuart
             }
+        }
+        Behavior on width {
+            NumberAnimation { duration: 260; easing.type: Easing.OutQuart }
         }
         Behavior on border.color {
             ColorAnimation { duration: Settings.fastAnimationDuration }

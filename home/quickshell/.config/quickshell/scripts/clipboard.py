@@ -45,6 +45,7 @@ def main():
     if action == "store":
         if os.environ.get("CLIPBOARD_STATE") not in ("sensitive", "nil", "clear"):
             subprocess.run(CLIP + ["store"], check=True)
+            print("stored", flush=True)
     elif action == "list":
         texts, images = [], []
         for line in entries():
