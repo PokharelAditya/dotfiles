@@ -45,9 +45,9 @@ opt.swapfile = false
 
 -- code for folding/unfolding using treesitter
 vim.o.foldmethod = "expr"
-vim.o.foldexpr = "nvim_treesitter#foldexpr()" -- if using Treesitter
-vim.o.foldlevel = 99                          -- open all folds by default
-vim.o.foldenable = true                       -- enable folding
+vim.o.foldexpr = "v:lua.vim.treesitter.foldexpr()" -- if using Treesitter
+vim.o.foldlevel = 99 -- open all folds by default
+vim.o.foldenable = true -- enable folding
 
 -- diabled the top tab bar
 vim.o.showtabline = 0

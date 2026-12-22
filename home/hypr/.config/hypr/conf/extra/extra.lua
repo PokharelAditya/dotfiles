@@ -95,7 +95,7 @@ local specialWorkspaces = {
 			{ name = "huaweiTab", full = 2 },
 			{ name = "lenovoMonitor", full = 1 },
 		},
-		key = "M",
+		key = "Y",
 	},
 	["◉"] = {
 		app = "discord",

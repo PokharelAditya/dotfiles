@@ -44,6 +44,7 @@ PUBLIC_HOME_FILES=(
     ".config/waybar                           waybar"
     ".config/brave-flags.conf                 brave"
     ".config/mimeapps.list                    desktop"
+    ".icons                                   cursor"
     ".zshrc                                   zsh"
     ".p10k.zsh                                zsh"
     ".gitconfig                               git"

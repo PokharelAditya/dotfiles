@@ -14,12 +14,19 @@ function KEYBINDINGS(m)
 
   -- QUICKSHELL --
   hl.bind(CL .. ALT .. "R", hl.dsp.exec_cmd(Q_RELOAD))
-  hl.bind(MOD .. CL .. "B", hl.dsp.exec_cmd(Q_BAR_TOGGLE))
-  hl.bind(m .. "A", hl.dsp.exec_cmd(Q_APPS))
-  hl.bind(m .. "P", hl.dsp.exec_cmd(Q_POWER_MENU))
-  hl.bind(m .. "N", hl.dsp.exec_cmd(Q_NOTIFICATIONS))
+  hl.bind(m .. CL .. "B", hl.dsp.exec_cmd(Q_BAR))
+  hl.bind(m .. ALT .. "B", hl.dsp.exec_cmd(Q_CYCLE_MONITOR))
+
+  hl.bind(m .. SH .. "B", hl.dsp.exec_cmd(Q_PERF_BAR))
+  hl.bind(m .. "Z", hl.dsp.exec_cmd(Q_PERF_PANEL))
+
   hl.bind("XF86Launch4", hl.dsp.exec_cmd(Q_LOCK))
   hl.bind("Scroll_Lock", hl.dsp.exec_cmd(Q_LOCK))
+  hl.bind(m .. "X", hl.dsp.exec_cmd(Q_SETTINGS))
+
+  hl.bind(m .. "A", hl.dsp.exec_cmd(Q_LAUNCHER))
+  hl.bind(m .. "P", hl.dsp.exec_cmd(Q_POWER))
+  hl.bind(m .. "N", hl.dsp.exec_cmd(Q_NOTIFICATIONS))
 
   -- APPS --
   hl.bind(m .. "T", hl.dsp.exec_cmd(TERM))
@@ -55,14 +62,14 @@ function KEYBINDINGS(m)
   hl.bind(m .. "mouse_down", hl.dsp.focus({ workspace = "r+1" }))
 
   -- SCROLLING LAYOUT --
-  hl.bind(m .. "space", hl.dsp.layout("center"))
-  hl.bind(m .. SH .. "space", hl.dsp.layout("fit_into_view"))
+  hl.bind(m .. "space", hl.dsp.layout("fit_into_view"))
   hl.bind(m .. CL .. "space", hl.dsp.layout("fit visible"))
   hl.bind(m .. "R", hl.dsp.layout("colresize 0.5"))
   hl.bind(m .. "F", hl.dsp.layout("fit active"))
-  hl.bind(m .. "X", hl.dsp.layout("consume"))
-  hl.bind(m .. "V", hl.dsp.layout("expel"))
-  hl.bind(m .. "C", hl.dsp.layout("promote"))
+  hl.bind(m .. "C", hl.dsp.layout("center"))
+  hl.bind(m .. SH .. "X", hl.dsp.layout("consume"))
+  hl.bind(m .. SH .. "V", hl.dsp.layout("expel"))
+  hl.bind(m .. SH .. "P", hl.dsp.layout("promote"))
   hl.bind(m .. "H", hl.dsp.layout("focus l"))
   hl.bind(m .. "L", hl.dsp.layout("focus r"))
   hl.bind(m .. "K", hl.dsp.layout("focus u"))
