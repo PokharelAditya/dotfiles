@@ -1,3 +1,3 @@
-ACTIVE = "#9b82db"
-INACTIVE = "#49454e"
-OVERVIEW = "#4d3d75"
+ACTIVE = "#7c9b3c"
+INACTIVE = "#45483c"
+OVERVIEW = "#3a4d10"
