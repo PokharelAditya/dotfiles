@@ -4,6 +4,25 @@ A low-resource, translucent Cantarell desktop shell for Hyprland with workspaces
 
 Run `quickshell --no-duplicate --daemonize`. The root configuration selects Papirus-Dark icons and suppresses reload popups (`Quickshell.inhibitReloadPopup()`).
 
+## File Layout
+
+```text
+~/.config/quickshell/
+├── shell.qml                  # Root shell entry point
+├── qmldir                     # Singleton registry
+├── conf/                      # User-editable configuration (live-reloaded)
+│   ├── colors.json            # Palette tokens consumed by core/Theme.qml
+│   └── keybinds.json          # Panel keys, bar mouse/wheel actions, scroll/swipe tuning
+├── core/                      # Services, state, theme, settings, keybind helpers
+├── ui/
+│   ├── LockScreen.qml
+│   ├── bar/                   # Island, bar modules, workspaces, tray, perf bars, toast
+│   ├── panels/                # Launcher, media, calendar, weather, controls, capture, etc.
+│   └── widgets/               # Shared BarButton, Hint, ExpandableSlot, TouchpadScrollBoost
+├── data/                      # cava.conf, emojis.json
+└── scripts/                   # Python helpers (capture, clipboard, mpris-order, perf, asusd)
+```
+
 ## Complete IPC Command Reference
 
 All commands use the prefix `quickshell ipc call island <command> [args...]`.
@@ -104,7 +123,11 @@ All commands use the prefix `quickshell ipc call island <command> [args...]`.
 
 ## Theme, Configuration & Private Data
 
-The live palette is [`colors.json`](./colors.json); [`Theme.qml`](./Theme.qml) defines semantic surfaces, opacity, and typography; [`Settings.qml`](./Settings.qml) contains dimensions, timings, and default commands.
+User-editable files live in [`conf/`](./conf/):
+
+- [`conf/colors.json`](./conf/colors.json) — palette tokens live-reloaded by [`core/Theme.qml`](./core/Theme.qml); `core/Theme.qml` also defines semantic surfaces, opacity, and typography.
+- [`conf/keybinds.json`](./conf/keybinds.json) — all panel keybindings, bar module mouse/wheel actions, and scroll/swipe tuning. Loaded live by [`core/Keybinds.qml`](./core/Keybinds.qml); omitted keys/actions fall back to defaults, and any binding can be disabled with `null`, `""`, or `"none"`. Key combos use names like `"Escape"`, `"q"`, `"Shift+Tab"`, `"Ctrl+Alt+K"`, `"Left"`, `"F1"`, or arrays of alternatives.
+- [`core/Settings.qml`](./core/Settings.qml) contains dimensions, timings, and default commands.
 
 Runtime/preferences and private histories are stored outside `~/.config/quickshell`:
 
@@ -120,7 +143,7 @@ Runtime/preferences and private histories are stored outside `~/.config/quickshe
 
 ## Additional Notes
 
-- **Matugen**: The template is [`../skwd-wall-v2/matugen/custom/quickshell.json`](../skwd-wall-v2/matugen/custom/quickshell.json) (palette keys match `Theme.qml`; its output path and reload command are commented out in the template). Render it to `~/.config/quickshell/colors.json`; `Theme.qml` watches the file, tolerates JSONC comments, and reloads the palette automatically.
+- **Matugen**: The template is [`../skwd-wall-v2/matugen/custom/quickshell.json`](../skwd-wall-v2/matugen/custom/quickshell.json) (palette keys match `core/Theme.qml`; its output path and reload command are commented out in the template). Render it to `~/.config/quickshell/conf/colors.json`; `core/Theme.qml` watches the file, tolerates JSONC comments, and reloads the palette automatically.
 - **Notifications**: The native `NotificationServer` must own `org.freedesktop.Notifications` (do not run Dunst alongside it). History has no automatic age/count eviction; manual dismissal marks only that toast as read, while opening the Notifications panel marks all read.
 - **Clipboard & emojis**: Managed `wl-paste --watch` collectors store text/images via `cliphist` in `$XDG_STATE_HOME/quickshell/clipboard.db`; copied items marked sensitive are skipped. Multi-paste emojis use `wtype` into the focused window.
 - **Capture**: Screenshots and recordings use `gpu-screen-recorder`; region/window selection uses `slurp` and Hyprland geometry. Copy-only screenshots use a temporary file removed after `wl-copy` takes ownership.

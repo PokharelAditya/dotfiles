@@ -11,19 +11,21 @@ function KEYBINDINGS(m)
   -- HYPRLAND --
   hl.bind(CL .. ALT .. "delete", hl.dsp.exec_cmd("hyprshutdown"))
   hl.bind(CL .. ALT .. "R", hl.dsp.exec_cmd("hyprctl reload"))
-  hl.bind(CL .. ALT .. "R", hl.dsp.exec_cmd(Q_RELOAD))
 
-  -- APPS --
-  hl.bind(m .. "T", hl.dsp.exec_cmd(TERM))
-  hl.bind(m .. "B", hl.dsp.exec_cmd(BROWSER))
+  -- QUICKSHELL --
+  hl.bind(CL .. ALT .. "R", hl.dsp.exec_cmd(Q_RELOAD))
+  hl.bind(MOD .. CL .. "B", hl.dsp.exec_cmd(Q_BAR_TOGGLE))
   hl.bind(m .. "A", hl.dsp.exec_cmd(Q_APPS))
   hl.bind(m .. "P", hl.dsp.exec_cmd(Q_POWER_MENU))
   hl.bind(m .. "N", hl.dsp.exec_cmd(Q_NOTIFICATIONS))
   hl.bind("XF86Launch4", hl.dsp.exec_cmd(Q_LOCK))
   hl.bind("Scroll_Lock", hl.dsp.exec_cmd(Q_LOCK))
+
+  -- APPS --
+  hl.bind(m .. "T", hl.dsp.exec_cmd(TERM))
+  hl.bind(m .. "B", hl.dsp.exec_cmd(BROWSER))
   hl.bind(m .. "E", hl.dsp.exec_cmd(FILE))
   hl.bind(m .. ALT .. "E", hl.dsp.exec_cmd(ALT_FILE))
-  hl.bind(MOD .. CL .. "B", hl.dsp.exec_cmd(Q_BAR_TOGGLE))
   hl.bind(MOD .. ALT .. "D", hl.dsp.exec_cmd(VC_OVERLAY))
   hl.bind(m .. ALT .. "W", hl.dsp.exec_cmd(WALL))
 

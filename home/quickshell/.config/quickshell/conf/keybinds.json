@@ -1,0 +1,214 @@
+// Quickshell user keybindings, bar actions & scroll/swipe tuning.
+// Missing keys fall back to defaults in ~/.config/quickshell/core/Keybinds.qml.
+// Key combos: "Escape", "q", "Shift+Tab", "Ctrl+Alt+Delete", "Left", "F1", ...
+// Set a binding to null, "", or "none" to disable it. Changes reload live.
+
+{
+  "panels": {
+    "global": {
+      "close": ["Escape", "q"]
+    },
+    "media": {
+      "close": ["Escape", "q"],
+      "nextPlayer": "Tab",
+      "prevPlayer": "Shift+Tab",
+      "volumeUp": "Up",
+      "volumeDown": "Down",
+      "playPause": "Space",
+      "nextTrack": "j",
+      "prevTrack": "k",
+      "shuffle": "s",
+      "repeat": "r",
+      "stop": "e",
+      "seekBack": "h",
+      "seekForward": "l"
+    },
+    "calendar": {
+      "close": ["Escape", "q"],
+      "prevMonth": ["Left", "h"],
+      "nextMonth": ["Right", "l"],
+      "today": "t"
+    },
+    "weather": {
+      "close": ["Escape", "q"],
+      "prevHour": ["Left", "h"],
+      "nextHour": ["Right", "l"],
+      "commitCity": ["Return", "Enter"],
+      "cancelCity": "Escape"
+    },
+    "power": {
+      "close": ["Escape", "q"],
+      "prev": "Left",
+      "next": "Right",
+      "activate": ["Return", "Enter", "Space"],
+      "action1": "1",
+      "action2": "2",
+      "action3": "3",
+      "action4": "4",
+      "action5": "5"
+    },
+    "launcher": {
+      "close": ["Escape", "q"],
+      "up": "Up",
+      "down": "Down",
+      "nextTab": "Tab",
+      "prevTab": "Shift+Tab",
+      "activate": ["Return", "Enter"]
+    },
+    "tray": {
+      "close": ["Escape", "q"],
+      "back": ["Left", "Backspace"],
+      "up": "Up",
+      "down": "Down",
+      "activate": ["Return", "Enter"],
+      "submenu": "Right"
+    },
+    "calculator": {
+      "close": ["Escape", "q"],
+      "commit": ["Return", "Enter"]
+    },
+    "clipboard": {
+      "close": ["Escape", "q"],
+      "clearSearch": "Escape"
+    },
+    "notifications": {
+      "close": ["Escape", "q"]
+    },
+    "capture": {
+      "close": ["Escape", "q"]
+    },
+    "controls": {
+      "close": ["Escape", "q"]
+    },
+    "performance": {
+      "close": ["Escape", "q"]
+    },
+    "timer": {
+      "close": ["Escape", "q"]
+    },
+    "lock": {
+      "submit": ["Return", "Enter"],
+      "clear": "Escape"
+    }
+  },
+  "bar": {
+    "weather": {
+      "left": "openWeather",
+      "right": "none",
+      "middle": "none"
+    },
+    "clock": {
+      "left": "openCalendar",
+      "right": "openTimer",
+      "middle": "none"
+    },
+    "media": {
+      "left": "openMedia",
+      "right": "togglePlayPause",
+      "middle": "togglePlayPause",
+      "wheelUp": "prevTrack",
+      "wheelDown": "nextTrack",
+      "wheelLeft": "appVolumeDown",
+      "wheelRight": "appVolumeUp",
+      "shiftWheelUp": "appVolumeUp",
+      "shiftWheelDown": "appVolumeDown"
+    },
+    "workspaces": {
+      "left": "activateWorkspace",
+      "right": "none",
+      "middle": "none",
+      "wheelUp": "prevWorkspace",
+      "wheelDown": "nextWorkspace"
+    },
+    "sound": {
+      "left": "audioMixer",
+      "right": "toggleMute",
+      "middle": "toggleMute",
+      "wheelUp": "volumeUp",
+      "wheelDown": "volumeDown",
+      "wheelLeft": "volumeDown",
+      "wheelRight": "volumeUp"
+    },
+    "mic": {
+      "left": "toggleMicMute",
+      "right": "toggleMicMute",
+      "middle": "toggleMicMute"
+    },
+    "profile": {
+      "left": "openRogControl",
+      "right": "cycleProfile",
+      "middle": "none"
+    },
+    "battery": {
+      "left": "openControls",
+      "right": "openPower",
+      "middle": "none"
+    },
+    "notifications": {
+      "left": "openNotifications",
+      "right": "toggleDnd",
+      "middle": "none"
+    },
+    "tray": {
+      "left": "activate",
+      "right": "openMenu",
+      "middle": "secondaryActivate",
+      "wheelUp": "scrollUp",
+      "wheelDown": "scrollDown"
+    },
+    "recording": {
+      "left": "stopRecording",
+      "right": "none",
+      "middle": "none"
+    },
+    "perf": {
+      "left": "openPerformance",
+      "right": "none",
+      "middle": "none"
+    },
+    "toast": {
+      "left": "openNotifications",
+      "right": "dismissToast",
+      "middle": "none"
+    }
+  },
+  "scroll": {
+    "volume": {
+      "mouseStep": 5,
+      "touchpadStep": 1,
+      "touchpadThreshold": 3
+    },
+    "brightness": {
+      "mouseStep": 10,
+      "touchpadStep": 1,
+      "touchpadThreshold": 3
+    },
+    "keyboardBacklight": {
+      "mouseStep": 1,
+      "touchpadStep": 1,
+      "touchpadThreshold": 5
+    },
+    "media": {
+      "seekStepSec": 10,
+      "mouseCooldownMs": 180,
+      "touchpadThreshold": 20,
+      "touchpadCooldownMs": 260,
+      "touchpadAngleScale": 3.0
+    },
+    "calendar": {
+      "mouseCooldownMs": 110,
+      "touchpadThreshold": 24,
+      "touchpadCooldownMs": 200,
+      "touchpadAngleScale": 3.0
+    },
+    "weather": {
+      "keyStepPx": 120,
+      "touchpadMultiplier": 4.0,
+      "touchpadAngleScale": 3.0
+    },
+    "workspaces": {
+      "cooldownMs": 110
+    },
+    "panelTouchpadBoost": 4.0
+  }
+}

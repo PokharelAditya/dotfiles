@@ -1,3 +1,7 @@
+// Matugen palette template for Quickshell (keys match ~/.config/quickshell/core/Theme.qml).
+// Output location and reload command are commented out for now:
+// output: ~/.config/quickshell/conf/colors.json
+// reload: quickshell ipc call island reload
 {
   "background": "{{ colors.surface_container_lowest.default.hex }}",
   "surface": "{{ colors.surface_container.default.hex }}",
