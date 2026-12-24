@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../.."
+import "../widgets"
 
 // Left edge performance bar (CPU usage% & temp°C, + dGPU usage%, temp°C, VRAM% if available).
 // Uses the exact same gap restriction (Settings.perfBarGap) and resting bar geometry as PerfBarRight.
@@ -15,7 +16,6 @@ PanelWindow {
     readonly property bool merging: ShellState.mode === "perf"
     readonly property bool baseEnabled: StateStore.loaded && isMain && ShellState.barsVisible && ShellState.perfBarsVisible && !ShellState.locked
 
-    readonly property real screenW: (screen && screen.width > 0) ? screen.width : ShellState.mainScreenWidth
     // Always track resting bar left edge so focus pills (media/volume/toast) & panels never cause CPU%/GPU% flicker!
     readonly property real availableWidth: Math.max(0, ShellState.mainBarLeft - Settings.edgeMargin - Settings.perfBarGap)
 
@@ -38,65 +38,16 @@ PanelWindow {
     readonly property bool shown: baseEnabled && !merging && detailLevel >= 0
     readonly property real measuredContentWidth: contentRow.implicitWidth
 
-    property bool windowShown: shown
-    property bool slideIn: shown
-    property bool lastHideWasMerge: false
-    property real pillOpacity: shown ? 1 : 0
-
-    onShownChanged: {
-        if (shown) {
-            hideTimer.stop();
-            mergeFadeAnim.stop();
-            windowShown = true;
-            slideIn = true;
-            revealFadeAnim.restart();
-        } else {
-            lastHideWasMerge = merging;
-            slideIn = false;
-            revealFadeAnim.stop();
-            if (merging && baseEnabled && detailLevel >= 0) {
-                mergeFadeAnim.restart();
-                hideTimer.interval = 340;
-            } else {
-                mergeFadeAnim.stop();
-                pillOpacity = 0;
-                hideTimer.interval = 260;
-            }
-            hideTimer.restart();
-        }
+    PerfBarMotion {
+        id: motion
+        shown: root.shown
     }
 
-    SequentialAnimation {
-        id: mergeFadeAnim
-        PauseAnimation { duration: 170 }
-        NumberAnimation {
-            target: root
-            property: "pillOpacity"
-            to: 0
-            duration: 140
-            easing.type: Easing.InCubic
-        }
-    }
+    readonly property real motionProgress: motion.progress
+    readonly property real pillOpacity: motion.pillOpacity
+    readonly property real pillX: pill.x
 
-    NumberAnimation {
-        id: revealFadeAnim
-        target: root
-        property: "pillOpacity"
-        to: 1
-        duration: 170
-        easing.type: Easing.OutCubic
-    }
-
-    Timer {
-        id: hideTimer
-        interval: 280
-        onTriggered: {
-            if (!root.shown)
-                root.windowShown = false;
-        }
-    }
-
-    visible: windowShown
+    visible: motion.mapped
     anchors.top: true
     anchors.left: true
     anchors.right: true
@@ -116,18 +67,15 @@ PanelWindow {
         id: emptyMask
         x: 0; y: 0; width: 0; height: 0
     }
-    mask: root.shown ? pillMask : emptyMask
+    mask: root.shown && motion.progress > 0.9 ? pillMask : emptyMask
+    BackgroundEffect.blurRegion: motion.pillOpacity > 0.05 ? pillMask : emptyMask
 
     Rectangle {
         id: pill
         readonly property real restX: Settings.edgeMargin
-        readonly property real centerX: Math.round((root.screenW - width) / 2)
+        readonly property real centerX: (ShellState.mainBarLeft + ShellState.mainBarRight - width) / 2
 
-        x: root.slideIn
-            ? restX
-            : root.lastHideWasMerge
-                ? centerX
-                : -(width + 24)
+        x: centerX + (restX - centerX) * motion.progress
         y: Settings.topMargin
         width: Math.min(Math.max(44, root.availableWidth), Math.max(44, contentRow.implicitWidth + 20))
         height: Settings.barHeight
@@ -138,12 +86,6 @@ PanelWindow {
         opacity: root.pillOpacity
         clip: true
 
-        Behavior on x {
-            NumberAnimation {
-                duration: root.merging ? 340 : 310
-                easing.type: root.merging ? Easing.InOutCubic : Easing.OutQuart
-            }
-        }
         Behavior on width {
             NumberAnimation { duration: 260; easing.type: Easing.OutQuart }
         }

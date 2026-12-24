@@ -11,5 +11,4 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("kdeconnect-indicator")
 
     hl.exec_cmd("/home/adityaarch/.config/hypr/scripts/battery/ac-battery-switch.sh")
-    hl.exec_cmd("/home/adityaarch/.config/hypr/scripts/keyboard/skwd-matugen-backlit.sh")
 end)

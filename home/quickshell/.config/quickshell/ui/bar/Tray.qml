@@ -14,6 +14,10 @@ Row {
     spacing: 2
     height: Settings.workspaceHeight + 4
 
+    function closeMenu(): void {
+        menu.visible = false;
+    }
+
     function iconSource(icon: string): string {
         if (!icon)
             return "";

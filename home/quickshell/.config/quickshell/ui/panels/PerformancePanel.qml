@@ -9,7 +9,11 @@ FocusScope {
 
     Component.onCompleted: forceActiveFocus()
     Keys.onPressed: event => {
-        if (Keybinds.isClose("performance", event)) {
+        if (Keybinds.matches("performance", "cycleProfile", event)) {
+            if (!event.isAutoRepeat)
+                ProfileService.cycle();
+            event.accepted = true;
+        } else if (Keybinds.isClose("performance", event)) {
             ShellState.closeOverlay();
             event.accepted = true;
         }
@@ -17,10 +21,33 @@ FocusScope {
 
     readonly property bool hasGpu: PerfService.dgpuAvailable
 
+    // Seamless top-edge atmospheric wash (follows active profile, zero hard circle edge!)
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: 110
+        opacity: 0.14
+        z: 0
+        gradient: Gradient {
+            orientation: Gradient.Vertical
+            GradientStop {
+                position: 0.0
+                color: ProfileService.profile === "performance"
+                    ? Theme.warning
+                    : ProfileService.profile === "quiet"
+                        ? Theme.tertiary
+                        : Theme.accent
+            }
+            GradientStop { position: 1.0; color: Theme.transparent }
+        }
+    }
+
     Column {
         anchors.fill: parent
         anchors.margins: 16
         spacing: 12
+        z: 1
 
         // Header
         Item {
@@ -33,7 +60,7 @@ FocusScope {
                 spacing: 8
 
                 Text {
-                    text: ""
+                    text: "󰘚"
                     color: Theme.accent
                     font.family: Theme.iconFont
                     font.pixelSize: 16
@@ -59,20 +86,31 @@ FocusScope {
                     width: profRow.implicitWidth + 14
                     height: 24
                     radius: 12
-                    color: Theme.chipSurface
+                    color: profPerfMouse.containsMouse ? Theme.hover : Theme.chipSurface
                     border.width: 1
-                    border.color: Theme.border
+                    border.color: profPerfMouse.containsMouse ? Theme.borderStrong : Theme.border
 
                     Row {
                         id: profRow
                         anchors.centerIn: parent
                         spacing: 5
-                        Text { text: ProfileService.icon; color: Theme.accent; font.family: Theme.iconFont; font.pixelSize: 12 }
-                        Text { text: ProfileService.label; color: Theme.muted; font.family: Theme.fontFamily; font.pixelSize: 11; font.weight: Font.Medium }
+                        Text {
+                            text: ProfileService.icon
+                            color: ProfileService.profile === "performance"
+                                ? Theme.warning
+                                : ProfileService.profile === "quiet"
+                                    ? Theme.tertiary
+                                    : Theme.accent
+                            font.family: Theme.iconFont
+                            font.pixelSize: 12
+                        }
+                        Text { text: ProfileService.label; color: Theme.foreground; font.family: Theme.fontFamily; font.pixelSize: 11; font.weight: Font.Medium }
                     }
 
                     MouseArea {
+                        id: profPerfMouse
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: ProfileService.cycle()
                     }
@@ -99,7 +137,24 @@ FocusScope {
                 radius: 16
                 color: Theme.chipSurface
                 border.width: 1
-                border.color: Theme.border
+                border.color: PerfService.cpuUsage >= 85 ? Qt.alpha(Theme.critical, 0.55) : Theme.border
+                clip: true
+
+                Behavior on border.color { ColorAnimation { duration: 280 } }
+
+                // Subtle top-edge heat tint matching load
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    height: 36
+                    opacity: 0.10 + (PerfService.cpuUsage / 100.0) * 0.18
+                    gradient: Gradient {
+                        orientation: Gradient.Vertical
+                        GradientStop { position: 0.0; color: PerfService.cpuUsage >= 85 ? Theme.critical : Theme.accent }
+                        GradientStop { position: 1.0; color: Theme.transparent }
+                    }
+                }
 
                 Column {
                     anchors.fill: parent
@@ -114,7 +169,7 @@ FocusScope {
                             anchors.left: parent.left
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 7
-                            Text { text: ""; color: Theme.accent; font.family: Theme.iconFont; font.pixelSize: 16 }
+                            Text { text: "󰘚"; color: Theme.accent; font.family: Theme.iconFont; font.pixelSize: 16 }
                             Text { text: "CPU"; color: Theme.foreground; font.family: Theme.fontFamily; font.pixelSize: 14; font.weight: Font.Bold }
                         }
 
@@ -124,7 +179,7 @@ FocusScope {
                             text: PerfService.cpuUsage + "%"
                             color: PerfService.cpuUsage >= 85 ? Theme.critical : Theme.accent
                             font.family: Theme.fontFamily
-                            font.pixelSize: 18
+                            font.pixelSize: 20
                             font.weight: Font.Bold
                         }
                     }
@@ -180,7 +235,20 @@ FocusScope {
                         Row {
                             width: (parent.width - 8) / 2
                             spacing: 5
-                            Text { text: "󰈐"; color: Theme.accent; font.family: Theme.iconFont; font.pixelSize: 13 }
+                            Text {
+                                text: "󰈐"
+                                color: Theme.accent
+                                font.family: Theme.iconFont
+                                font.pixelSize: 13
+                                transformOrigin: Item.Center
+                                RotationAnimation on rotation {
+                                    from: 0; to: 360
+                                    duration: Math.max(420, 2600 - Math.min(100, PerfService.cpuFanPct) * 21)
+                                    loops: Animation.Infinite
+                                    running: true
+                                    paused: !root.visible || PerfService.cpuFan <= 0
+                                }
+                            }
                             Text {
                                 width: Math.max(20, parent.width - 18)
                                 elide: Text.ElideRight
@@ -203,7 +271,24 @@ FocusScope {
                 radius: 16
                 color: Theme.chipSurface
                 border.width: 1
-                border.color: Theme.border
+                border.color: PerfService.gpuUsage >= 85 ? Qt.alpha(Theme.critical, 0.55) : Theme.border
+                clip: true
+
+                Behavior on border.color { ColorAnimation { duration: 280 } }
+
+                // Subtle top-edge heat tint matching load
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    height: 36
+                    opacity: 0.10 + (PerfService.gpuUsage / 100.0) * 0.18
+                    gradient: Gradient {
+                        orientation: Gradient.Vertical
+                        GradientStop { position: 0.0; color: PerfService.gpuUsage >= 85 ? Theme.critical : Theme.tertiary }
+                        GradientStop { position: 1.0; color: Theme.transparent }
+                    }
+                }
 
                 Column {
                     anchors.fill: parent
@@ -228,7 +313,7 @@ FocusScope {
                             text: PerfService.gpuUsage + "%"
                             color: PerfService.gpuUsage >= 85 ? Theme.critical : Theme.tertiary
                             font.family: Theme.fontFamily
-                            font.pixelSize: 18
+                            font.pixelSize: 20
                             font.weight: Font.Bold
                         }
                     }
@@ -284,7 +369,20 @@ FocusScope {
                         Row {
                             width: (parent.width - 8) / 2
                             spacing: 5
-                            Text { text: "󰈐"; color: Theme.tertiary; font.family: Theme.iconFont; font.pixelSize: 13 }
+                            Text {
+                                text: "󰈐"
+                                color: Theme.tertiary
+                                font.family: Theme.iconFont
+                                font.pixelSize: 13
+                                transformOrigin: Item.Center
+                                RotationAnimation on rotation {
+                                    from: 0; to: 360
+                                    duration: Math.max(420, 2600 - Math.min(100, PerfService.gpuFanPct) * 21)
+                                    loops: Animation.Infinite
+                                    running: true
+                                    paused: !root.visible || PerfService.gpuFan <= 0
+                                }
+                            }
                             Text {
                                 width: Math.max(20, parent.width - 18)
                                 elide: Text.ElideRight

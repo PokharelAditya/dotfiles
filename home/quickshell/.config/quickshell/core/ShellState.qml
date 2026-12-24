@@ -22,6 +22,7 @@ Singleton {
     property bool perfBarsVisible: true
     property bool locked: false
     property bool trayMenuOpen: false
+    signal toggleTrayRequested()
     property int launcherOpenRevision: 0
     property int clipboardOpenRevision: 0
     property int mediaPulseRevision: 0
@@ -101,6 +102,14 @@ Singleton {
         perfBarsVisible = !perfBarsVisible;
     }
 
+    function toggleSystemTray(): void {
+        if (locked)
+            return;
+        barsVisible = true;
+        closeOverlay();
+        toggleTrayRequested();
+    }
+
     function setPerfBars(enabled: bool): void {
         if (locked)
             return;
@@ -128,17 +137,56 @@ Singleton {
         if (!barsVisible)
             barsVisible = true;
         const normTab = tab === "terminals" ? "windows" : tab;
-        if (normTab !== "")
-            launcherTab = normTab;
-        if (mode === "launcher" && tab === "") {
+        if (mode === "launcher" && (!normTab || launcherTab === normTab)) {
             mode = "bar";
             return;
         }
+        if (normTab === "apps" || normTab === "windows")
+            launcherTab = normTab;
+        Hyprland.refreshMonitors();
         Hyprland.refreshToplevels();
         Hyprland.refreshWorkspaces();
         launcherOpenRevision += 1;
         trayMenuOpen = false;
         mode = "launcher";
+    }
+
+    function focusWindow(address: string): void {
+        if (locked || !address)
+            return;
+        // Let the layer surface commit its release of exclusive keyboard focus first.
+        closeOverlay();
+        windowFocus.address = address;
+        windowFocus.restart();
+    }
+
+    Timer {
+        id: windowFocus
+        property string address
+        interval: 65
+        onTriggered: {
+            if (root.locked || root.modalOpen)
+                return;
+            const win = Hyprland.toplevels.values.find(w => w.address === address);
+            if (!win)
+                return;
+            const monitor = win.monitor;
+            const special = monitor?.lastIpcObject?.specialWorkspace?.name || "";
+            const workspace = win.workspace?.name || "";
+            const lua = Hyprland.usingLua;
+            if (monitor && monitor !== Hyprland.focusedMonitor)
+                Hyprland.dispatch(lua ? "hl.dsp.focus({ monitor = " + JSON.stringify(monitor.name) + " })"
+                                       : "focusmonitor " + monitor.name);
+            // A visible special workspace can cover a normal window on this output.
+            if (workspace !== special && (workspace.startsWith("special:") || special.startsWith("special:"))) {
+                const name = (workspace.startsWith("special:") ? workspace : special).slice(8);
+                Hyprland.dispatch(lua ? "hl.dsp.workspace.toggle_special(" + JSON.stringify(name) + ")"
+                                       : "togglespecialworkspace " + name);
+            }
+            const selector = "address:" + (address.startsWith("0x") ? address : "0x" + address);
+            Hyprland.dispatch(lua ? "hl.dsp.focus({ window = " + JSON.stringify(selector) + " })"
+                                   : "focuswindow " + selector);
+        }
     }
 
     function openNotifications(): void {

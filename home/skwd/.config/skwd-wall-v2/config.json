@@ -18,7 +18,7 @@
       "handMoveRibbon": true,
       "handMoveShuffle": true,
       "handMoveSpiral": true,
-      "lastAppliedKey": "we:9",
+      "lastAppliedKey": "video:Videos/NFS-GTR.mp4",
       "roundCorners": false,
       "savedLayouts": [
         {
@@ -140,7 +140,7 @@
       "color": -1,
       "favouritesOnly": false,
       "folder": "*",
-      "kind": "",
+      "kind": "video",
       "orient": "",
       "resolution": "",
       "sort": "recent"

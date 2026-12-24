@@ -12,11 +12,10 @@ import "../panels"
 Item {
     id: root
 
-    property var item: Notifications.activeToast
-    property int _lastAnimatedRev: -1
+    property var incoming: Notifications.activeToast
+    property var item: null
     property real swapSlideY: 0
     property real swapOpacity: 1
-    property real sheenOpacity: 0
 
     readonly property bool isCritical: !!item && item.urgency === NotificationUrgency.Critical
     readonly property string primaryText: {
@@ -37,64 +36,41 @@ Item {
     }
     readonly property var compactActions: (item?.actions ?? []).slice(0, 2)
 
-    Connections {
-        target: Notifications
-        function onToastRevisionChanged(): void {
-            const rev = Notifications.toastRevision;
-            if (root.visible && root._lastAnimatedRev >= 0 && rev !== root._lastAnimatedRev) {
-                swapAnim.restart();
-            }
-            root._lastAnimatedRev = rev;
+    // Keep the outgoing row intact until it fades out. During a burst, take the
+    // latest pending entry at the swap point instead of restarting every frame.
+    onIncomingChanged: {
+        if (!visible || !item || !incoming) {
+            resetRow();
+        } else if (incoming !== item && !slideOut.running) {
+            slideIn.stop();
+            slideOut.start();
         }
     }
 
-    onVisibleChanged: {
-        if (visible) {
-            _lastAnimatedRev = Notifications.toastRevision;
-            swapSlideY = 0;
-            swapOpacity = 1;
-            sheenOpacity = 0;
+    function resetRow(): void {
+        slideOut.stop();
+        slideIn.stop();
+        item = incoming;
+        swapSlideY = 0;
+        swapOpacity = 1;
+    }
+
+    onVisibleChanged: resetRow()
+
+    ParallelAnimation {
+        id: slideOut
+        NumberAnimation { target: root; property: "swapSlideY"; to: -9; duration: 115; easing.type: Easing.InQuad }
+        NumberAnimation { target: root; property: "swapOpacity"; to: 0; duration: 115; easing.type: Easing.InOutQuad }
+        onFinished: {
+            root.item = root.incoming;
+            slideIn.start();
         }
     }
 
     ParallelAnimation {
-        id: swapAnim
-
-        SequentialAnimation {
-            NumberAnimation {
-                target: root
-                property: "swapSlideY"
-                from: 8
-                to: 0
-                duration: 210
-                easing.type: Easing.OutCubic
-            }
-        }
-        NumberAnimation {
-            target: root
-            property: "swapOpacity"
-            from: 0.28
-            to: 1.0
-            duration: 190
-            easing.type: Easing.OutCubic
-        }
-        SequentialAnimation {
-            NumberAnimation {
-                target: root
-                property: "sheenOpacity"
-                from: 0
-                to: 0.24
-                duration: 90
-                easing.type: Easing.OutQuad
-            }
-            NumberAnimation {
-                target: root
-                property: "sheenOpacity"
-                to: 0
-                duration: 260
-                easing.type: Easing.InOutQuad
-            }
-        }
+        id: slideIn
+        NumberAnimation { target: root; property: "swapSlideY"; from: 11; to: 0; duration: 280; easing.type: Easing.OutCubic }
+        NumberAnimation { target: root; property: "swapOpacity"; from: 0; to: 1; duration: 220; easing.type: Easing.OutQuad }
     }
 
     // Measure natural single-line width so pill hugs notification cleanly without huge gaps
@@ -127,15 +103,6 @@ Item {
     implicitHeight: Settings.barHeight
     clip: true
 
-    // Subtle aesthetic highlight pulse when a new toast replaces the previous one
-    Rectangle {
-        anchors.fill: parent
-        radius: Settings.barHeight / 2
-        color: root.isCritical ? Theme.critical : Theme.accent
-        opacity: root.sheenOpacity
-        visible: opacity > 0.002
-    }
-
     HoverHandler {
         onHoveredChanged: Notifications.toastPaused = hovered
     }
@@ -158,6 +125,7 @@ Item {
 
     Row {
         id: contentRow
+        enabled: !slideOut.running
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.leftMargin: 9

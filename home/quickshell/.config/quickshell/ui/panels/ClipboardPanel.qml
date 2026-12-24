@@ -20,6 +20,8 @@ FocusScope {
     readonly property bool allowPassThroughFocus: ShellState.clipboardTab === "emojis" && rapidEmojiMode && !searchRequested
 
     readonly property var filteredTexts: {
+        if (ShellState.clipboardTab !== "text")
+            return [];
         const q = query.trim().toLowerCase();
         const items = ClipboardService.textItems;
         if (!q)
@@ -28,6 +30,8 @@ FocusScope {
     }
 
     readonly property var filteredEmojis: {
+        if (ShellState.clipboardTab !== "emojis")
+            return [];
         const q = query.trim().toLowerCase();
         const items = ClipboardService.emojis;
         return items.filter(it => {
@@ -42,7 +46,6 @@ FocusScope {
     function onOpen(): void {
         query = "";
         searchRequested = ShellState.clipboardTab !== "emojis" || !rapidEmojiMode;
-        ClipboardService.refresh();
         if (ShellState.clipboardTab !== "emojis" || !rapidEmojiMode)
             searchInput.forceActiveFocus();
     }
@@ -420,7 +423,7 @@ FocusScope {
                 clip: true
                 cellWidth: Math.floor(width / 3)
                 cellHeight: 118
-                model: ClipboardService.imageItems
+                model: ShellState.clipboardTab === "images" ? ClipboardService.imageItems : []
 
                 TouchpadScrollBoost {}
 
@@ -431,11 +434,11 @@ FocusScope {
                     height: GridView.view.cellHeight
 
                     // Only visible GridView delegates request a thumbnail.
-                    property bool thumbnailReady: false
+                    property bool thumbnailReady: modelData.cached === true
                     Process {
                         command: ["python3", ClipboardService.script, "thumbnail", imgCell.modelData.id]
-                        running: true
-                        onExited: imgCell.thumbnailReady = true
+                        running: !imgCell.thumbnailReady
+                        onExited: code => { if (code === 0) imgCell.thumbnailReady = true; }
                     }
 
                     Rectangle {

@@ -12,6 +12,8 @@ Row {
 
     spacing: 4
     height: Settings.workspaceHeight + 4
+    readonly property bool animateMedia: enabled && ShellState.barsVisible && !ShellState.locked
+        && !ProfileService.sleeping && MediaService.isPlaying
 
     // 1. Weather Icon (click opens Weather Box)
     BarButton {
@@ -189,6 +191,7 @@ Row {
                         id: artImg
                         anchors.fill: parent
                         source: MediaService.trackArtUrl
+                        sourceSize: Qt.size(48, 48)
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         smooth: true
@@ -210,7 +213,7 @@ Row {
                         duration: 9000
                         loops: Animation.Infinite
                         running: true
-                        paused: !(MediaService.isPlaying && ShellState.barsVisible && !ShellState.locked)
+                        paused: !root.animateMedia
                     }
                 }
             }
@@ -243,7 +246,7 @@ Row {
 
                             Rectangle {
                                 required property int index
-                                readonly property int level: MediaService.cavaBars[index] ?? 0
+                                readonly property int level: root.animateMedia ? (MediaService.cavaBars[index] ?? 0) : 0
                                 width: 5
                                 height: Math.max(3, Math.round(3 + (level / 100.0) * 13))
                                 radius: 2.5
@@ -303,7 +306,7 @@ Row {
                             to: marqueeClip.textW + 24
                             duration: Math.max(3000, Math.round((marqueeClip.textW + 24) * 38))
                             loops: Animation.Infinite
-                            running: marqueeClip.visible && marqueeClip.needsScroll && MediaService.isPlaying && ShellState.barsVisible
+                            running: marqueeClip.visible && marqueeClip.needsScroll && root.animateMedia
                         }
                     }
                 }

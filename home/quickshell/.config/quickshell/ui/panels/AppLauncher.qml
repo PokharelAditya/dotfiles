@@ -17,6 +17,14 @@ FocusScope {
     property string query: ""
     property int currentIndex: 0
     property int openRevision: ShellState.launcherOpenRevision
+    readonly property bool windowsTab: ShellState.launcherTab === "windows"
+    readonly property var filteredItems: windowsTab ? windowsPage.items : appsPage.items
+    readonly property ListView listView: (windowsTab ? windowsPage.item : appsPage.item)?.view ?? null
+    property real tabPosition: windowsTab ? 1 : 0
+
+    Behavior on tabPosition {
+        NumberAnimation { duration: 265; easing.type: Easing.InOutCubic }
+    }
 
     function firstSelectableIndex(items: var): int {
         for (let i = 0; i < items.length; i++) {
@@ -26,10 +34,14 @@ FocusScope {
         return -1;
     }
 
+    function resetSelection(): void {
+        currentIndex = firstSelectableIndex(filteredItems);
+        listView?.positionViewAtBeginning();
+    }
+
     function resetAndFocus(): void {
         query = "";
-        currentIndex = firstSelectableIndex(filteredItems);
-        listView.positionViewAtBeginning();
+        resetSelection();
         searchInput.forceActiveFocus();
     }
 
@@ -39,8 +51,7 @@ FocusScope {
     Connections {
         target: ShellState
         function onLauncherTabChanged(): void {
-            root.currentIndex = root.firstSelectableIndex(root.filteredItems);
-            listView.positionViewAtBeginning();
+            root.resetSelection();
             searchInput.forceActiveFocus();
         }
     }
@@ -66,7 +77,9 @@ FocusScope {
     function iconForApp(iconName: string): string {
         if (!iconName)
             return "";
-        if (iconName.startsWith("/") || iconName.startsWith("file:") || iconName.startsWith("image:"))
+        if (iconName.startsWith("/"))
+            return "file://" + iconName;
+        if (iconName.startsWith("file:") || iconName.startsWith("image:"))
             return iconName;
         return Quickshell.iconPath(iconName, true) || "";
     }
@@ -104,23 +117,20 @@ FocusScope {
         return 0;
     }
 
-    readonly property var filteredItems: {
+    function itemsForTab(tab: string): var {
         const q = query.trim().toLowerCase();
-        const tab = ShellState.launcherTab;
-        const sortMode = StateStore.launcherSort;
-        const usageMap = StateStore.appUsage || ({});
 
         if (tab === "apps") {
-            const scored = [];
+            const sortMode = StateStore.launcherSort;
+            const usageMap = StateStore.appUsage || ({});
+            const matches = [];
             for (const app of allDesktopApps) {
                 const appKey = String(app.id || app.name || "");
                 const extra = [app.genericName || "", app.comment || "", app.id || "", (app.keywords || []).join(" ")].join(" ");
-                const sc = scoreMatch(q, app.name || "", extra);
-                if (sc > 0) {
+                if (scoreMatch(q, app.name || "", extra) > 0) {
                     const stats = usageMap[appKey] || { count: 0, lastOpened: 0 };
-                    scored.push({
+                    matches.push({
                         kind: "app",
-                        score: sc,
                         appKey: appKey,
                         title: String(app.name || app.id || ""),
                         subtitle: String(app.genericName || app.comment || ""),
@@ -133,28 +143,23 @@ FocusScope {
                     });
                 }
             }
-            if (q.length > 0) {
-                scored.sort((a, b) =>
-                    (b.score - a.score)
-                    || (b.count - a.count)
-                    || a.title.localeCompare(b.title)
-                );
-            } else if (sortMode === "recent") {
-                scored.sort((a, b) =>
+            // Search narrows the list without changing the user's ordering.
+            if (sortMode === "recent") {
+                matches.sort((a, b) =>
                     (b.lastOpened - a.lastOpened)
                     || (b.count - a.count)
                     || a.title.localeCompare(b.title)
                 );
             } else if (sortMode === "frequent") {
-                scored.sort((a, b) =>
+                matches.sort((a, b) =>
                     (b.count - a.count)
                     || (b.lastOpened - a.lastOpened)
                     || a.title.localeCompare(b.title)
                 );
             } else {
-                scored.sort((a, b) => a.title.localeCompare(b.title));
+                matches.sort((a, b) => a.title.localeCompare(b.title));
             }
-            return scored;
+            return matches;
         }
 
         // Open Windows tab: grouped & categorized by application!
@@ -247,14 +252,16 @@ FocusScope {
             idx = (idx + delta + len) % len;
             if (items[idx].kind !== "header") {
                 currentIndex = idx;
-                listView.positionViewAtIndex(currentIndex, ListView.Contain);
+                listView?.positionViewAtIndex(currentIndex, ListView.Contain);
                 return;
             }
         }
     }
 
-    function cycleTab(): void {
-        ShellState.launcherTab = ShellState.launcherTab === "apps" ? "windows" : "apps";
+    function setSort(mode: string): void {
+        StateStore.setLauncherSort(mode);
+        resetSelection();
+        searchInput.forceActiveFocus();
     }
 
     function launchItem(item: var): void {
@@ -273,69 +280,63 @@ FocusScope {
             }
             return;
         }
-        if (item.kind === "window") {
-            const t = allOpenWindows.find(w => String(w.address || "") === item.address);
-            if (!t)
-                return;
-            const ws = t.workspace;
-            ShellState.closeOverlay();
-            if (ws && ws.name.startsWith("special:")) {
-                const mon = t.monitor?.name || "";
-                const shortName = ws.name.slice(8);
-                if (mon && Hyprland.usingLua)
-                    Hyprland.dispatch("hl.dsp.focus({ monitor = " + JSON.stringify(mon) + " })");
-                if (t.monitor?.lastIpcObject?.specialWorkspace?.name !== ws.name) {
-                    if (Hyprland.usingLua)
-                        Hyprland.dispatch("hl.dsp.workspace.toggle_special(" + JSON.stringify(shortName) + ")");
-                    else
-                        Hyprland.dispatch("togglespecialworkspace " + shortName);
-                }
-            }
-            if (t.wayland) {
-                t.wayland.activate();
-            } else if (t.address) {
-                const addr = t.address.startsWith("0x") ? t.address : ("0x" + t.address);
-                if (Hyprland.usingLua)
-                    Hyprland.dispatch("hl.dsp.focus({ window = " + JSON.stringify("address:" + addr) + " })");
-                else
-                    Hyprland.dispatch("focuswindow address:" + addr);
-            }
-        }
+        if (item.kind === "window")
+            ShellState.focusWindow(item.address);
     }
 
     function closeWindow(item: var): void {
-        if (!item || item.kind !== "window")
+        if (!item || item.kind !== "window" || !item.address)
             return;
-        const t = allOpenWindows.find(w => String(w.address || "") === item.address);
-        if (t?.wayland)
+        const t = allOpenWindows.find(w => w.address === item.address);
+        if (!t)
+            return;
+        if (t.wayland) {
             t.wayland.close();
-    }
-
-    Keys.onPressed: event => {
-        if (Keybinds.matches("launcher", "up", event)) {
-            moveSelection(-1);
-            event.accepted = true;
-        } else if (Keybinds.matches("launcher", "down", event)) {
-            moveSelection(1);
-            event.accepted = true;
-        } else if (Keybinds.matches("launcher", "nextTab", event)) {
-            cycleTab();
-            event.accepted = true;
-        } else if (Keybinds.matches("launcher", "prevTab", event)) {
-            cycleTab();
-            event.accepted = true;
-        } else if (Keybinds.matches("launcher", "activate", event)) {
-            if (currentIndex >= 0 && currentIndex < filteredItems.length)
-                launchItem(filteredItems[currentIndex]);
-            event.accepted = true;
-        } else if (Keybinds.isClose("launcher", event)) {
-            ShellState.closeOverlay();
-            event.accepted = true;
+        } else {
+            const selector = "address:" + (t.address.startsWith("0x") ? t.address : "0x" + t.address);
+            Hyprland.dispatch(Hyprland.usingLua ? "hl.dsp.window.close({ window = " + JSON.stringify(selector) + " })"
+                                                 : "closewindow " + selector);
         }
     }
 
+    function handleKey(event: var): void {
+        const matches = action => Keybinds.matches("launcher", action, event);
+        const apps = ShellState.launcherTab === "apps";
+        if (matches("up"))
+            moveSelection(-1);
+        else if (matches("down"))
+            moveSelection(1);
+        else if (matches("nextTab") || matches("prevTab"))
+            ShellState.launcherTab = apps ? "windows" : "apps";
+        else if (matches("leftTab"))
+            ShellState.launcherTab = "apps";
+        else if (matches("rightTab"))
+            ShellState.launcherTab = "windows";
+        else if (apps && matches("sortRecent"))
+            setSort("recent");
+        else if (apps && matches("sortAlpha"))
+            setSort("alpha");
+        else if (apps && matches("sortFrequent"))
+            setSort("frequent");
+        else if (!apps && matches("closeWindow")) {
+            if (!event.isAutoRepeat)
+                closeWindow(filteredItems[currentIndex]);
+        } else if (matches("activate")) {
+            if (!event.isAutoRepeat)
+                launchItem(filteredItems[currentIndex]);
+        } else if (matches("close")) {
+            ShellState.closeOverlay();
+        } else {
+            return;
+        }
+        event.accepted = true;
+    }
+
     Column {
-        anchors.fill: parent
+        id: header
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
         anchors.margins: 14
         spacing: 10
 
@@ -388,9 +389,12 @@ FocusScope {
                         font.pixelSize: Settings.fontSize + 1
                         clip: true
                         text: root.query
+                        // Intercept e.g. Ctrl+A before TextInput's native editing shortcuts.
+                        Keys.priority: Keys.BeforeItem
+                        Keys.onPressed: event => root.handleKey(event)
                         onTextChanged: {
                             root.query = text;
-                            root.currentIndex = root.firstSelectableIndex(root.filteredItems);
+                            root.resetSelection();
                         }
                     }
                 }
@@ -410,9 +414,19 @@ FocusScope {
         }
 
         // 2 Clean Segmented Tabs: All Apps | Open Windows (grouped by app!)
-        Row {
+        Item {
             width: parent.width
-            spacing: 8
+            height: 32
+
+            Rectangle {
+                width: (parent.width - 8) / 2
+                height: parent.height
+                radius: 10
+                x: (width + 8) * root.tabPosition
+                color: Theme.chipActive
+                border.width: 1
+                border.color: Theme.borderStrong
+            }
 
             Repeater {
                 model: [
@@ -423,14 +437,14 @@ FocusScope {
                 Rectangle {
                     id: tabBtn
                     required property var modelData
+                    required property int index
                     readonly property bool active: ShellState.launcherTab === modelData.id
 
                     width: (parent.width - 8) / 2
-                    height: 32
+                    x: (width + 8) * index
+                    height: parent.height
                     radius: 10
-                    color: active ? Theme.chipActive : tabMouse.containsMouse ? Theme.hover : Theme.chipSurface
-                    border.width: 1
-                    border.color: active ? Theme.borderStrong : Theme.transparent
+                    color: active ? Theme.transparent : tabMouse.containsMouse ? Theme.hover : Theme.chipSurface
 
                     Behavior on color {
                         ColorAnimation { duration: Settings.fastAnimationDuration }
@@ -486,11 +500,50 @@ FocusScope {
                 }
             }
         }
+    }
+
+    // A shared timeline moves both pages and the selected tab. Only keep the
+    // outgoing model alive until its last row slides out of the viewport.
+    Item {
+        anchors.top: header.bottom
+        anchors.topMargin: 10
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.leftMargin: 14
+        anchors.rightMargin: 14
+        anchors.bottomMargin: 14
+        clip: true
+
+        Loader {
+            id: appsPage
+            active: !root.windowsTab || root.tabPosition < 1
+            enabled: !root.windowsTab
+            readonly property var items: active ? root.itemsForTab("apps") : []
+            sourceComponent: resultsPage
+            x: -root.tabPosition * (width + 14)
+            y: sortRowBar.height + 10
+            width: parent.width
+            height: parent.height - y
+        }
+
+        Loader {
+            id: windowsPage
+            active: root.windowsTab || root.tabPosition > 0
+            enabled: root.windowsTab
+            readonly property var items: active ? root.itemsForTab("windows") : []
+            sourceComponent: resultsPage
+            x: (1 - root.tabPosition) * (width + 14)
+            width: parent.width
+            height: parent.height
+        }
 
         // All Apps Sort Bar (Recent | Most Used | Alphabetical)
         Item {
             id: sortRowBar
-            visible: ShellState.launcherTab === "apps"
+            x: appsPage.x
+            visible: appsPage.active
+            enabled: appsPage.enabled
             width: parent.width
             height: 26
 
@@ -557,42 +610,41 @@ FocusScope {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                StateStore.setLauncherSort(sortChip.modelData.id);
-                                root.currentIndex = root.firstSelectableIndex(root.filteredItems);
-                                listView.positionViewAtBeginning();
-                                searchInput.forceActiveFocus();
-                            }
+                            onClicked: root.setSort(sortChip.modelData.id)
                         }
                     }
                 }
             }
         }
+    }
 
-        // Results List (Apps OR App-Grouped Open Windows)
+    // Results List (Apps OR App-Grouped Open Windows)
+    Component {
+        id: resultsPage
+
         Item {
-            width: parent.width
-            height: parent.height - (ShellState.launcherTab === "apps" ? 132 : 96)
+            id: page
+            readonly property alias view: results
+            readonly property bool windows: parent === windowsPage
+            readonly property var items: windows ? windowsPage.items : appsPage.items
 
             ListView {
-                id: listView
+                id: results
                 anchors.fill: parent
                 clip: true
                 spacing: 4
                 boundsBehavior: Flickable.StopAtBounds
-                model: root.filteredItems
-                currentIndex: root.currentIndex
-
-                TouchpadScrollBoost {}
+                model: page.items
+                currentIndex: -1 // Selection is independent of wheel/trackpad scrolling.
 
                 delegate: Item {
                     id: delegateRoot
                     required property var modelData
                     required property int index
                     readonly property bool isHeader: modelData.kind === "header"
-                    readonly property bool selected: !isHeader && index === root.currentIndex
+                    readonly property bool selected: page.enabled && !isHeader && index === root.currentIndex
 
-                    width: listView.width
+                    width: results.width
                     height: isHeader ? 28 : 44
 
                     // A) Category Group Header (Open Windows tab)
@@ -746,6 +798,7 @@ FocusScope {
 
                             // Workspace pill + close button for open windows
                             Row {
+                                id: windowActions
                                 visible: delegateRoot.modelData.kind === "window"
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 6
@@ -789,6 +842,7 @@ FocusScope {
                                     MouseArea {
                                         id: closeWinMouse
                                         anchors.fill: parent
+                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: event => {
@@ -803,11 +857,20 @@ FocusScope {
                         MouseArea {
                             id: rowMouse
                             anchors.fill: parent
-                            anchors.rightMargin: delegateRoot.modelData.kind === "window" ? 36 : 0
+                            z: -1
+                            acceptedButtons: windowActions.visible ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onEntered: root.currentIndex = delegateRoot.index
-                            onClicked: root.launchItem(delegateRoot.modelData)
+                            onPositionChanged: {
+                                if (page.parent?.x === 0)
+                                    root.currentIndex = delegateRoot.index;
+                            }
+                            onClicked: event => {
+                                if (event.button === Qt.RightButton)
+                                    root.closeWindow(delegateRoot.modelData);
+                                else
+                                    root.launchItem(delegateRoot.modelData);
+                            }
                         }
                     }
                 }
@@ -816,12 +879,12 @@ FocusScope {
             // Empty state
             Column {
                 anchors.centerIn: parent
-                visible: root.filteredItems.length === 0
+                visible: page.items.length === 0
                 spacing: 6
 
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: ShellState.launcherTab === "windows" ? "󰖯" : "󰍉"
+                    text: page.windows ? "󰖯" : "󰍉"
                     color: Theme.subtle
                     font.family: Theme.iconFont
                     font.pixelSize: 28
@@ -831,13 +894,60 @@ FocusScope {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: root.query.length > 0
                         ? "No matches for \"" + root.query + "\""
-                        : ShellState.launcherTab === "windows"
+                        : page.windows
                             ? "No open windows"
                             : "No applications found"
                     color: Theme.subtle
                     font.family: Theme.fontFamily
                     font.pixelSize: Settings.fontSize
                 }
+            }
+        }
+    }
+
+    // Keep the wheel target fixed above the moving delegate content.
+    Item {
+        anchors.fill: parent
+        TouchpadScrollBoost {
+            flickable: root.listView
+            mouseStep: Keybinds.scroll.launcher.mouseStepPx
+        }
+    }
+
+    // Intercept only horizontal two-finger motion. Leave vertical scrolling
+    // and ordinary wheel notches to the fixed scroll target below.
+    MouseArea {
+        id: swipe
+        anchors.fill: parent
+        acceptedButtons: Qt.NoButton
+        property real distance: 0
+        property bool switched: false
+
+        Timer {
+            id: swipeEnd
+            interval: Keybinds.scroll.launcher.touchpadCooldownMs
+            onTriggered: { swipe.distance = 0; swipe.switched = false; }
+        }
+
+        onWheel: event => {
+            const cfg = Keybinds.scroll.launcher;
+            const pixels = event.pixelDelta.x !== 0 || event.pixelDelta.y !== 0;
+            const dx = pixels ? event.pixelDelta.x : event.angleDelta.x / cfg.touchpadAngleScale;
+            const dy = pixels ? event.pixelDelta.y : event.angleDelta.y / cfg.touchpadAngleScale;
+            if (!Desktop.isTouchpadWheel(event) || Math.abs(dx) <= Math.abs(dy) * 1.25) {
+                event.accepted = false;
+                return;
+            }
+            event.accepted = true;
+            swipeEnd.restart();
+            if (switched)
+                return;
+            if (distance * dx < 0)
+                distance = 0;
+            distance += dx;
+            if (Math.abs(distance) >= cfg.touchpadThreshold) {
+                switched = true;
+                ShellState.launcherTab = distance < 0 ? "windows" : "apps";
             }
         }
     }

@@ -40,22 +40,25 @@ Singleton {
     property int gpuFreqMhz: 0
     property real gpuPowerW: 0.0
 
-    readonly property bool active: !ShellState.locked && ((ShellState.barsVisible && ShellState.perfBarsVisible) || ShellState.mode === "perf")
+    property bool barsNeeded: false
+    readonly property bool detailed: ShellState.mode === "perf"
+    readonly property bool active: StateStore.loaded && !ShellState.locked && !ProfileService.sleeping
+        && (barsNeeded || detailed)
     readonly property string scriptPath: Qt.resolvedUrl("../scripts/perf-daemon.py").toString().replace(/^file:\/\//, "")
 
-    // Keep a single perf-daemon.py even across hot-reloads
-    property bool _cleanedOld: false
-    Process {
-        id: cleanupOld
-        command: ["sh", "-c", "pkill -f 'scripts/perf-daemon\\.py' 2>/dev/null || true"]
-        running: true
-        onExited: root._cleanedOld = true
+    // Update the live reader without spawning a new interpreter for every
+    // panel transition. Closing the pipe on reload also retires the old reader.
+    onDetailedChanged: {
+        if (daemon.processId > 0)
+            daemon.write(detailed ? "p" : "b");
     }
 
     Process {
         id: daemon
-        command: ["python3", root.scriptPath]
-        running: root._cleanedOld && root.active
+        command: ["python3", root.scriptPath, "--controlled"]
+        stdinEnabled: true
+        running: root.active
+        onStarted: write(root.detailed ? "p" : "b")
         stdout: SplitParser {
             onRead: data => {
                 const line = data.trim();
@@ -65,9 +68,17 @@ Singleton {
                     const d = JSON.parse(line);
                     root.cpuUsage = d.cpuUsage ?? 0;
                     root.cpuTemp = d.cpuTemp ?? 0;
-                    root.cpuFreqGhz = d.cpuFreqGhz ?? 0.0;
-                    root.cpuPowerW = d.cpuPowerW ?? 0.0;
                     root.memUsage = d.memUsage ?? 0;
+                    root.cpuFan = d.cpuFan ?? -1;
+                    root.gpuFan = d.gpuFan ?? -1;
+                    root.dgpuAvailable = !!d.dgpuAvailable;
+                    root.gpuUsage = d.gpuUsage ?? 0;
+                    root.gpuTemp = d.gpuTemp ?? 0;
+                    root.gpuVram = d.gpuVram ?? 0;
+                    if (d.cpuFreqGhz === undefined)
+                        return;
+                    root.cpuFreqGhz = d.cpuFreqGhz;
+                    root.cpuPowerW = d.cpuPowerW ?? 0.0;
                     root.memUsedGb = d.memUsedGb ?? 0.0;
                     root.memTotalGb = d.memTotalGb ?? 0.0;
                     root.swapUsage = d.swapUsage ?? 0;
@@ -76,14 +87,8 @@ Singleton {
                     root.diskUsage = d.diskUsage ?? 0;
                     root.diskUsedGb = d.diskUsedGb ?? 0.0;
                     root.diskTotalGb = d.diskTotalGb ?? 0.0;
-                    root.cpuFan = d.cpuFan ?? -1;
                     root.cpuFanPct = d.cpuFanPct ?? 0;
-                    root.gpuFan = d.gpuFan ?? -1;
                     root.gpuFanPct = d.gpuFanPct ?? 0;
-                    root.dgpuAvailable = !!d.dgpuAvailable;
-                    root.gpuUsage = d.gpuUsage ?? 0;
-                    root.gpuTemp = d.gpuTemp ?? 0;
-                    root.gpuVram = d.gpuVram ?? 0;
                     root.gpuVramUsedGb = d.gpuVramUsedGb ?? 0.0;
                     root.gpuVramTotalGb = d.gpuVramTotalGb ?? 0.0;
                     root.gpuFreqMhz = d.gpuFreqMhz ?? 0;

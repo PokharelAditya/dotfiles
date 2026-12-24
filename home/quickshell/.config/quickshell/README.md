@@ -1,6 +1,6 @@
 # Quickshell Island
 
-A low-resource, translucent Cantarell desktop shell for Hyprland with workspaces fixed at the horizontal center of each display. The selected main monitor hosts weather, date/time, media, audio, microphone, ASUS power profile, battery, notifications, and a hover tray drawer, flanked by edge performance bars. Secondary displays show a borderless, tight workspace-only pill. Every expanded panel and focus pill stays capped at the main bar's current width and can be closed with `Esc` or `q`.
+A low-resource, translucent Cantarell desktop shell for Hyprland with workspaces fixed at the horizontal center of each display. The selected main monitor hosts weather, date/time, media, audio, microphone, ASUS power profile, battery, notifications, and a hover tray drawer, flanked by edge performance bars. Secondary displays show a borderless, tight workspace-only pill. Expanded panels and focus pills stay capped at the main bar's current width. The island and performance bars request compositor blur only inside their rounded outlines.
 
 Run `quickshell --no-duplicate --daemonize`. The root configuration selects Papirus-Dark icons and suppresses reload popups (`Quickshell.inhibitReloadPopup()`).
 
@@ -18,9 +18,9 @@ Run `quickshell --no-duplicate --daemonize`. The root configuration selects Papi
 │   ├── LockScreen.qml
 │   ├── bar/                   # Island, bar modules, workspaces, tray, perf bars, toast
 │   ├── panels/                # Launcher, media, calendar, weather, controls, capture, etc.
-│   └── widgets/               # Shared BarButton, Hint, ExpandableSlot, TouchpadScrollBoost
+│   └── widgets/               # Shared buttons, HoldButton, hints, slots and scrolling
 ├── data/                      # cava.conf, emojis.json
-└── scripts/                   # Python helpers (capture, clipboard, mpris-order, perf, asusd)
+└── scripts/                   # Python helpers and the on-demand Wayland frame reader
 ```
 
 ## Complete IPC Command Reference
@@ -31,11 +31,12 @@ All commands use the prefix `quickshell ipc call island <command> [args...]`.
 | Command | Arguments | Description |
 | --- | --- | --- |
 | `toggle` | — | Slide the bars in or out |
+| `systemTray` | — | Expand the tray for the notification timeout (5 seconds); repeat to collapse |
 | `togglePerf` | — | Toggle both edge performance bars |
 | `setPerf` | `<true\|false>` | Enable or disable edge performance bars (requires main bar visible) |
 | `perf` | — | Toggle the expanded Performance panel |
 | `performance` | — | Alias for `perf` |
-| `controls` | — | Toggle the Control Center panel (volume, display & keyboard brightness, tools) |
+| `controls` | — | Toggle Control Center (volume, display brightness, tools) |
 | `controlCenter` | — | Alias for `controls` |
 | `settings` | — | Alias for `controls` |
 | `close` | — | Close any open modal panel |
@@ -49,8 +50,8 @@ All commands use the prefix `quickshell ipc call island <command> [args...]`.
 | Command | Arguments | Description |
 | --- | --- | --- |
 | `launcher` | — | Toggle the App & Window Launcher |
-| `launcherTab` | `<apps\|windows\|terminals>` | Open Launcher directly on the given tab (`terminals` maps to `windows`) |
-| `power` | — | Toggle the Power menu (Lock / Logout / Hibernate / Reboot / Poweroff) |
+| `launcherTab` | `<apps\|windows\|terminals>` | Open or switch to the requested tab. Repeat the same tab to close (`terminals` maps to `windows`) |
+| `power` | — | Toggle the Power menu (Lock / Exit / Hibernate / Reboot / Shutdown) |
 | `lock` | — | Activate the PAM-backed Lock Screen |
 
 ### Notifications & Do Not Disturb
@@ -64,14 +65,16 @@ All commands use the prefix `quickshell ipc call island <command> [args...]`.
 | `clearNotifications` | — | Clear all saved notification history |
 | `dismissNotification` | `<uid>` | Remove a single notification entry by UID |
 
-### Screenshots & Screen Recording (`gpu-screen-recorder`)
+### Screenshots & Screen Recording
 | Command | Arguments | Description |
 | --- | --- | --- |
+| `ss` | — | Immediately start region selection for a screenshot |
 | `screenshot` | — | Immediately capture the focused monitor |
 | `screenshotMenu` | — | Open the Capture panel on the Screenshot tab |
-| `capture` | — | Alias for `screenshotMenu` |
-| `record` | — | Open the Capture panel on the Record tab |
-| `toggleRecord` | — | Start monitor recording or stop & save the active recording |
+| `capture` | — | Toggle the Capture panel from either tab |
+| `recordMenu` | — | Open the Capture panel on the Record tab |
+| `record` | — | Start recording the focused monitor immediately, or stop and save |
+| `toggleRecord` | — | Alias for `record` |
 | `setScreenshotOptions` | `<save:bool> <copy:bool>` | Configure Save (`~/Pictures`) and Copy (clipboard); at least one must remain `true` |
 
 ### Clipboard & Emojis
@@ -106,20 +109,28 @@ All commands use the prefix `quickshell ipc call island <command> [args...]`.
 
 ## Bar Interactions & Shortcuts
 
-- **Global**: Press `Esc` or `q` (when not typing in a search/text field) to close any open panel.
-- **Workspaces**: Normal and special workspaces use distinct active/inactive colors. Scroll changes one workspace per notch.
+- **Global**: Press `Esc` or `q` to close panels. The launcher uses `Esc` or `Ctrl+Q` so `q` can be typed in search.
+- **Launcher**: `↓`/`↑` or `Ctrl+J`/`Ctrl+K` select a result. `Enter`, `Ctrl+O`, or left-click opens the app or focuses the window. Right-click a window or press `Ctrl+Shift+Q` to close it. `Tab`/`Shift+Tab` cycle tabs; `Ctrl+H`/`Ctrl+L` move left/right without wrapping. Swipe left for Open Windows, right for All Apps. Vertical gestures scroll the list. `Ctrl+R` (Recent), `Ctrl+A` (A–Z), and `Ctrl+M` (Most Opened) select a persistent app sort order that also applies during search.
+- **Power**: Click a button or hold its key for one second: `L` Lock, `E` Exit, `H` Hibernate, `R` Reboot, `S` Shutdown. Release the key early to cancel.
+- **Workspaces**: Inactive special workspaces use a faint `workspaceSpecialInactive` tint in Qt `#AARRGGBB` format. Active special workspaces use `tertiary`. Scroll changes one workspace per notch.
 - **Clock**: Left-click opens the dual AD/BS Calendar (`h`/`l`, `←`/`→`, mouse wheel, or touchpad swipe switches months with slide animation); right-click opens the Timer & Screen Time panel.
 - **Weather**: Left-click opens Weather; scroll (mouse or touchpad) or press `h`/`l` / `←`/`→` to browse hourly forecast times.
 - **Media (Bar & Panel)**:
   - Deduplicates `playerctld` and follows `playerctld` MRU order so the most recent player is always shown in the bar and listed first in the panel.
   - Bar: left-click opens Media panel; right/middle-click toggles play/pause; vertical scroll skips prev/next track; horizontal touchpad swipe (`±1%`) or `Shift` + mouse wheel (`±5%`) adjusts that app's PipeWire stream volume.
-  - Panel keys: `Tab`/`Shift+Tab` switch player, `Space` play/pause, `j`/`k` next/prev track, `h`/`l` seek `-10s`/`+10s`, `↑`/`↓` per-app volume `+5%`/`-5%`, `s` shuffle, `r` repeat cycle, `e` stop, `q`/`Esc` close.
+  - Panel keys: `Tab`/`Shift+Tab` switch player, `Space` play/pause, `j`/`k` next/prev track, `h`/`l` seek `-10s`/`+10s`, `↑`/`↓` per-app volume `+5%`/`-5%`, `s` shuffle, `r` repeat cycle, `e` stop, `q`/`Esc` close. Features a GPU-blurred ambient album backdrop, peeking spinning vinyl deck with animated tonearm, bass-reactive glow, a 25-bar mirrored interactive spectrum waveform seekbar, frosted transport dock, and a track-change sheen transition. All animations pause when hidden or paused, and Cava runs only while playing with a visible visualizer.
 - **Sound**: Device-aware speaker/headphone icons with cut mute icons; left-click opens `pavucontrol`, right-click toggles mute. Mouse wheel up/down adjusts `±5%`; touchpad adjusts `±1%` (horizontal left = `-`, right = `+`; vertical up = `+`, down = `-`, opposite of Hyprland natural scroll).
-- **ASUS Profile**: Left-click opens `rog-control-center`; right-click cycles profile mode.
+- **ASUS Profile**: Left-click opens `rog-control-center`; right-click cycles profile mode. Press `P` in System Performance to cycle profiles.
 - **Battery**: Shows plug (``) at `100%` on AC (`AC`), lightning bolt (`󱐋`) while charging `<100%` (`Charging`), and level icon + `%` when unplugged (`Discharging`), with accurate battery health in the tooltip. Left-click opens Control Center; right-click opens Power Menu.
-- **Notifications**: Bell icon sits between the divider and system tray; left-click opens Notifications, right-click toggles DND. Notification toasts stay strictly `36px` tall, animate smoothly when replaced, and mark the notification read on manual dismissal (right-click, `×`, or `dismissToast`).
-- **Control Center**: Header includes a live ASUS Power Profile quick-pill (left-click cycles Quiet / Balanced / Performance, right-click opens `rog-control-center`) and a monitor switcher when multiple displays are connected. Body includes large horizontal sliders for Volume, Display Brightness, and ASUS Keyboard Backlight (with event-driven 36px focus pills for all three), plus the 3×3 tools grid. Mouse wheel adjusts volume `±5%` and brightness `±10%`; touchpad scroll adjusts volume/brightness `±1%` with the same directions as the bar controls. Every slider, button, monitor switcher, DND toggle, and tool tile is clickable and stays capped to the bar's current width.
-- **Capture Panel**: Screenshot tab offers Region / Window / Active Monitor capture, Save/Copy toggles, and an `Instant` / `3s delay` / `5s delay` timer chip for delayed screenshots. Record tab offers Monitor / Region recording, System audio, Mic, `30/60 FPS`, and `High/High+` quality toggles. All controls stay capped to the bar's current width.
+- **Notifications**: Left-click the bell to open history; right-click toggles DND. Scroll with the mouse, touchpad or `j`/`k`. Press `d` for DND. Right-click a card to dismiss it. Click **Clear All** or hold `c` for one second to clear history. The `clearNotifications` IPC command remains immediate. On a toast, right-click, `×`, or `dismissToast` marks it read.
+- **Control Center**: The header includes a power profile pill and main monitor switcher. The body has volume and brightness sliders plus a 3×3 tools grid. Keyboard backlight changes still show the interactive 36px OSD.
+- **Capture Panel**: Click the display name to cycle connected outputs. Screenshot and Record remember separate selections for **Full Display**. For a region or window, select the target first, then the `Instant` / `3s` / `5s` delay starts. An open special workspace takes priority over windows underneath it. Record offers display or region, System audio, Mic, `30/60 FPS`, and `High/High+`. System and Mic mix into one track when both are on. If the system mic is muted, click **Unmute mic** to enable it. The direct `ss`, `screenshot`, `record` and `toggleRecord` commands ignore the panel's countdown and display selections.
+
+## Background work
+
+- Performance pills slide from and back into the main bar. With only the pills visible, the reader samples the bar metrics every four seconds. Opening System Performance requests an immediate detailed sample, then updates every two seconds. The reader stops when neither view needs it, on lock, or during suspend.
+- Cava runs only when playing with a visible visualizer. The media artwork animation and marquee pause behind other views. Stopwatch tenths and screen-time charts update only in their respective views.
+- Weather reuses fresh results across reloads and defers background refreshes while hidden. Clipboard watchers stay event-driven; the history and thumbnail grid load only when needed.
 
 ## Theme, Configuration & Private Data
 
@@ -146,6 +157,6 @@ Runtime/preferences and private histories are stored outside `~/.config/quickshe
 - **Matugen**: The template is [`../skwd-wall-v2/matugen/custom/quickshell.json`](../skwd-wall-v2/matugen/custom/quickshell.json) (palette keys match `core/Theme.qml`; its output path and reload command are commented out in the template). Render it to `~/.config/quickshell/conf/colors.json`; `core/Theme.qml` watches the file, tolerates JSONC comments, and reloads the palette automatically.
 - **Notifications**: The native `NotificationServer` must own `org.freedesktop.Notifications` (do not run Dunst alongside it). History has no automatic age/count eviction; manual dismissal marks only that toast as read, while opening the Notifications panel marks all read.
 - **Clipboard & emojis**: Managed `wl-paste --watch` collectors store text/images via `cliphist` in `$XDG_STATE_HOME/quickshell/clipboard.db`; copied items marked sensitive are skipped. Multi-paste emojis use `wtype` into the focused window.
-- **Capture**: Screenshots and recordings use `gpu-screen-recorder`; region/window selection uses `slurp` and Hyprland geometry. Copy-only screenshots use a temporary file removed after `wl-copy` takes ownership.
+- **Capture**: Physical displays use `gpu-screen-recorder`. `slurp` picks regions and windows. Window shots use Hyprland toplevel export, with a visible-region fallback. Virtual displays use Wayland image copy and FFmpeg (NVENC for video). The first compositor capture builds `scripts/wayland-frames.c` in `$XDG_CACHE_HOME/quickshell/` using `cc`, `wayland-scanner`, `wayland-protocols` and `hyprland-protocols`. Copy-only screenshots use a temporary file removed after `wl-copy` takes ownership.
 - **Timers & screen time**: Countdowns use absolute deadlines and survive sleep/reloads/boots; screen time pauses while locked, suspended, or idle for three minutes and records application classes/durations only (never window titles or URLs).
 - **Helpers**: `gpu-screen-recorder`, `ffprobe`, `slurp`, `hyprctl`, `jq`, `wl-clipboard` (`wl-copy`/`wl-paste`), `cliphist`, `wtype`, `cava`, `pavucontrol`, `brightnessctl`, `asusctl`, `rog-control-center`, `playerctl`/`playerctld`, Python with PyGObject and python-dbus, and Papirus-Dark icons.

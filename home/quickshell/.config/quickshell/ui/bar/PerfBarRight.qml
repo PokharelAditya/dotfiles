@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "../.."
+import "../widgets"
 
 // Right edge performance bar (left -> right: CPU fan RPM, GPU fan RPM [if dGPU available], Memory %).
 // Uses the exact same gap restriction (Settings.perfBarGap) and screen width calculation as PerfBarLeft.
@@ -49,65 +50,16 @@ PanelWindow {
         return String(rpm);
     }
 
-    property bool windowShown: shown
-    property bool slideIn: shown
-    property bool lastHideWasMerge: false
-    property real pillOpacity: shown ? 1 : 0
-
-    onShownChanged: {
-        if (shown) {
-            hideTimer.stop();
-            mergeFadeAnim.stop();
-            windowShown = true;
-            slideIn = true;
-            revealFadeAnim.restart();
-        } else {
-            lastHideWasMerge = merging;
-            slideIn = false;
-            revealFadeAnim.stop();
-            if (merging && baseEnabled && detailLevel >= 0) {
-                mergeFadeAnim.restart();
-                hideTimer.interval = 340;
-            } else {
-                mergeFadeAnim.stop();
-                pillOpacity = 0;
-                hideTimer.interval = 260;
-            }
-            hideTimer.restart();
-        }
+    PerfBarMotion {
+        id: motion
+        shown: root.shown
     }
 
-    SequentialAnimation {
-        id: mergeFadeAnim
-        PauseAnimation { duration: 170 }
-        NumberAnimation {
-            target: root
-            property: "pillOpacity"
-            to: 0
-            duration: 140
-            easing.type: Easing.InCubic
-        }
-    }
+    readonly property real motionProgress: motion.progress
+    readonly property real pillOpacity: motion.pillOpacity
+    readonly property real pillX: pill.x
 
-    NumberAnimation {
-        id: revealFadeAnim
-        target: root
-        property: "pillOpacity"
-        to: 1
-        duration: 170
-        easing.type: Easing.OutCubic
-    }
-
-    Timer {
-        id: hideTimer
-        interval: 280
-        onTriggered: {
-            if (!root.shown)
-                root.windowShown = false;
-        }
-    }
-
-    visible: windowShown
+    visible: motion.mapped
     anchors.top: true
     anchors.left: true
     anchors.right: true
@@ -127,18 +79,15 @@ PanelWindow {
         id: emptyMask
         x: 0; y: 0; width: 0; height: 0
     }
-    mask: root.shown ? pillMask : emptyMask
+    mask: root.shown && motion.progress > 0.9 ? pillMask : emptyMask
+    BackgroundEffect.blurRegion: motion.pillOpacity > 0.05 ? pillMask : emptyMask
 
     Rectangle {
         id: pill
         readonly property real restX: root.screenW - width - Settings.edgeMargin
-        readonly property real centerX: Math.round((root.screenW - width) / 2)
+        readonly property real centerX: (ShellState.mainBarLeft + ShellState.mainBarRight - width) / 2
 
-        x: root.slideIn
-            ? restX
-            : root.lastHideWasMerge
-                ? centerX
-                : (root.screenW + 24)
+        x: centerX + (restX - centerX) * motion.progress
         y: Settings.topMargin
         width: Math.min(Math.max(54, root.availableWidth), Math.max(54, contentRow.implicitWidth + 20))
         height: Settings.barHeight
@@ -149,12 +98,6 @@ PanelWindow {
         opacity: root.pillOpacity
         clip: true
 
-        Behavior on x {
-            NumberAnimation {
-                duration: root.merging ? 340 : 310
-                easing.type: root.merging ? Easing.InOutCubic : Easing.OutQuart
-            }
-        }
         Behavior on width {
             NumberAnimation { duration: 260; easing.type: Easing.OutQuart }
         }

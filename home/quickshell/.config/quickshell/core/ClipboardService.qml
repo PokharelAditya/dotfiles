@@ -12,10 +12,21 @@ Singleton {
     property var emojis: []
     property bool loading: false
     property bool watchersReady: false
+    readonly property bool historyVisible: ShellState.mode === "clipboard" && ShellState.clipboardTab !== "emojis"
     property bool _refreshQueued: false
     property string _pendingEmoji: ""
     property var _emojiQueue: []
     readonly property string script: Qt.resolvedUrl("../scripts/clipboard.py").toString().replace(/^file:\/\//, "")
+
+    onHistoryVisibleChanged: {
+        if (historyVisible) {
+            refresh();
+        } else {
+            _refreshQueued = false;
+            textItems = [];
+            imageItems = [];
+        }
+    }
 
     // Clean any orphaned wl-paste watchers from prior crashes before launching strictly 2 fresh ones
     Process {
@@ -48,6 +59,8 @@ Singleton {
     }
 
     function refresh(): void {
+        if (!historyVisible)
+            return;
         if (listProc.running) {
             _refreshQueued = true;
             return;
@@ -128,6 +141,8 @@ Singleton {
         stdout: StdioCollector {
             onStreamFinished: {
                 root.loading = false;
+                if (!root.historyVisible)
+                    return;
                 try {
                     const data = JSON.parse(text);
                     root.textItems = data.texts || [];

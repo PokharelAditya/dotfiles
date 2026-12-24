@@ -34,10 +34,12 @@ ShellRoot {
         }
     }
 
-    // Left & Right Edge Performance Bars (strictly attached to the current main bar monitor!)
+    // Secondary displays only need a workspace pill, not dormant telemetry windows.
+    readonly property var perfScreens: Quickshell.screens.filter(s => ShellState.isMainMonitor(s.name))
+
     Variants {
         id: leftPerfBars
-        model: Quickshell.screens.filter(s => !Settings.excludedOutputs.includes(s.name))
+        model: root.perfScreens
 
         PerfBarLeft {
             required property ShellScreen modelData
@@ -47,7 +49,7 @@ ShellRoot {
 
     Variants {
         id: rightPerfBars
-        model: Quickshell.screens.filter(s => !Settings.excludedOutputs.includes(s.name))
+        model: root.perfScreens
 
         PerfBarRight {
             required property ShellScreen modelData
@@ -56,6 +58,22 @@ ShellRoot {
     }
 
     LockScreen {}
+
+    // Include the actual width/monitor checks from the bar delegates. A user
+    // preference alone doesn't mean there is room to display either bar.
+    Binding {
+        target: PerfService
+        property: "barsNeeded"
+        value: leftPerfBars.instances.some(b => b.baseEnabled && b.detailLevel >= 0)
+            || rightPerfBars.instances.some(b => b.baseEnabled && b.detailLevel >= 0)
+    }
+
+    Binding {
+        target: MediaService
+        property: "visualizerVisible"
+        value: ShellState.mode === "media"
+            || bars.instances.some(b => b.isMain && b.isBar && (!b.osdFocusKind || b.osdFocusKind === "media"))
+    }
 
     // Ensure background services initialize cleanly on shell startup & suppress reload popups
     Component.onCompleted: {
@@ -72,6 +90,10 @@ ShellRoot {
         // === Core Bar & Performance Bars ===
         function toggle(): void {
             ShellState.toggleBars();
+        }
+
+        function systemTray(): void {
+            ShellState.toggleSystemTray();
         }
 
         function togglePerf(): void {
@@ -172,6 +194,10 @@ ShellRoot {
         }
 
         // === Screenshot & Screen Recorder (gpu-screen-recorder) ===
+        function ss(): void {
+            CaptureService.takeScreenshot("region");
+        }
+
         function screenshot(): void {
             CaptureService.takeScreenshot("monitor");
         }
@@ -181,10 +207,14 @@ ShellRoot {
         }
 
         function capture(): void {
-            ShellState.openCapture("screenshot");
+            ShellState.openCapture();
         }
 
         function record(): void {
+            CaptureService.toggleRecording();
+        }
+
+        function recordMenu(): void {
             ShellState.openCapture("record");
         }
 
@@ -319,11 +349,12 @@ ShellRoot {
                 toastUid: Notifications.activeToast?.uid ?? null,
                 toastRevision: Notifications.toastRevision,
                 stateLoaded: StateStore.loaded,
-                performance: ({ active: PerfService.active, cpuUsage: PerfService.cpuUsage, cpuTemp: PerfService.cpuTemp,
+                performance: ({ active: PerfService.active, detailed: PerfService.detailed, cpuUsage: PerfService.cpuUsage, cpuTemp: PerfService.cpuTemp,
                     memory: PerfService.memUsage, dgpu: PerfService.dgpuAvailable, gpuTemp: PerfService.gpuTemp }),
                 perfBars: leftPerfBars.instances.concat(rightPerfBars.instances).map(b => ({
                     output: b.screen?.name, visible: b.visible, detail: b.detailLevel, available: b.availableWidth,
-                    contentWidth: b.measuredContentWidth
+                    contentWidth: b.measuredContentWidth, motionProgress: b.motionProgress,
+                    opacity: b.pillOpacity, x: b.pillX
                 })),
                 screenshotSave: StateStore.screenshotSave,
                 screenshotCopy: StateStore.screenshotCopy,
@@ -334,6 +365,8 @@ ShellRoot {
                 timerRemaining: ScreenTimeService.timerRemainingSec,
                 batteryPercent: Desktop.batteryPresent ? Desktop.batteryPercent : null,
                 batteryState: Desktop.pluggedFull ? "ac" : Desktop.charging ? "charging" : "discharging",
+                batteryAcOnline: Desktop._sysAcOnline,
+                batteryRawStatus: Desktop._sysBatStatus,
                 batteryIcon: Desktop.batteryIcon,
                 batteryHealth: Desktop.batteryHealthPercent,
                 batteryTooltip: Desktop.batteryTooltip,

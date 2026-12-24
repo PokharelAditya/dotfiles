@@ -27,6 +27,22 @@ Singleton {
     property string errorText: ""
 
     readonly property string cachePath: StateStore.cacheDir + "/weather.json"
+    readonly property int refreshMs: 30 * 60 * 1000
+    readonly property bool inUse: StateStore.loaded && ShellState.barsVisible && !ShellState.locked && !ProfileService.sleeping
+    property double lastFetchMs: 0
+    property string cachedCity: ""
+
+    function scheduleRefresh(): void {
+        if (!inUse || loading) {
+            refreshTimer.stop();
+            return;
+        }
+        const remaining = cachedCity === (StateStore.weatherCity || "Kathmandu") ? lastFetchMs + refreshMs - Date.now() : 0;
+        refreshTimer.interval = Math.max(2500, Math.min(refreshMs, remaining));
+        refreshTimer.restart();
+    }
+
+    onInUseChanged: scheduleRefresh()
 
     function iconForCode(code: int, day: bool): string {
         if (code === 0)
@@ -70,6 +86,8 @@ Singleton {
     function _applyData(d: var): void {
         if (!d || typeof d !== "object")
             return;
+        lastFetchMs = Number(d.fetchedAt) || 0;
+        cachedCity = d.city || "";
         locationName = d.locationName || "";
         temperature = Number(d.temperature ?? 0);
         apparentTemp = Number(d.apparentTemp ?? 0);
@@ -84,6 +102,7 @@ Singleton {
         daily = Array.isArray(d.daily) ? d.daily : [];
         errorText = "";
         ready = true;
+        scheduleRefresh();
     }
 
     function setCity(city: string): void {
@@ -95,11 +114,12 @@ Singleton {
     function refresh(): void {
         if (fetchProc.running)
             return;
+        refreshTimer.stop();
         loading = true;
         errorText = "";
         fetchProc.exec([
             "python3", "-c",
-            "import json, os, sys, urllib.parse, urllib.request\n" +
+            "import json, os, sys, time, urllib.parse, urllib.request\n" +
             "city = sys.argv[1].strip()\n" +
             "cache_path = sys.argv[2]\n" +
             "def get_json(url):\n" +
@@ -144,6 +164,7 @@ Singleton {
             "    sr = (d_obj.get('sunrise') or [''])[0]\n" +
             "    ss = (d_obj.get('sunset') or [''])[0]\n" +
             "    out = {\n" +
+            "        'city': city, 'fetchedAt': int(time.time() * 1000),\n" +
             "        'locationName': loc_name,\n" +
             "        'temperature': round(cur['temperature_2m'], 1),\n" +
             "        'apparentTemp': round(cur['apparent_temperature'], 1),\n" +
@@ -198,19 +219,18 @@ Singleton {
                 }
             }
         }
-        onExited: root.loading = false
+        onExited: {
+            root.loading = false;
+            if (root.inUse) {
+                refreshTimer.interval = root.refreshMs;
+                refreshTimer.restart();
+            }
+        }
     }
 
+    Component.onCompleted: scheduleRefresh()
     Timer {
-        interval: 2500
-        running: true
-        onTriggered: root.refresh()
-    }
-
-    Timer {
-        interval: 30 * 60 * 1000 // Refresh every 30 min
-        repeat: true
-        running: true
-        onTriggered: root.refresh()
+        id: refreshTimer
+        onTriggered: { if (root.inUse) root.refresh(); }
     }
 }

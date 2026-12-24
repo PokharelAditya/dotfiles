@@ -56,7 +56,8 @@ def main():
                 t in preview.lower() for t in ("png", "jpeg", "jpg", "gif", "webp", "bmp", "image")
             )
             if image:
-                images.append({"id": cid, "meta": preview, "thumb": (CACHE / (cid + ".img")).as_uri()})
+                thumbnail = CACHE / (cid + ".img")
+                images.append({"id": cid, "meta": preview, "thumb": thumbnail.as_uri(), "cached": thumbnail.is_file()})
             else:
                 texts.append({"id": cid, "preview": preview})
         print(json.dumps({"texts": texts, "images": images}), flush=True)

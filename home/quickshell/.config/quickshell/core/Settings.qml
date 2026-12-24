@@ -42,15 +42,15 @@ Singleton {
     readonly property int notificationHistoryWidth: 460
     readonly property int notificationHistoryMaxHeight: 500
     readonly property int powerMenuWidth: 530
-    readonly property int powerMenuHeight: 132
+    readonly property int powerMenuHeight: 104
     readonly property int captureWidth: 520
-    readonly property int captureHeight: 258
+    readonly property int captureHeight: 240
     readonly property int clipboardWidth: 560
     readonly property int clipboardHeight: 460
     readonly property int calculatorWidth: 380
     readonly property int calculatorHeight: 450
-    readonly property int mediaWidth: 470
-    readonly property int mediaHeight: 260
+    readonly property int mediaWidth: 492
+    readonly property int mediaHeight: 380
     readonly property int calendarWidth: 500
     readonly property int calendarHeight: 420
     readonly property int weatherWidth: 460
@@ -60,7 +60,7 @@ Singleton {
     readonly property int perfPanelWidth: 620
     readonly property int perfPanelHeight: 420
     readonly property int controlCenterWidth: 470
-    readonly property int controlCenterHeight: 396
+    readonly property int controlCenterHeight: 420
 
     // Timings (ms) — natural, silky, unhurried motion
     readonly property int animationDuration: 300
@@ -70,6 +70,7 @@ Singleton {
     readonly property int osdHoldMs: 1850
     readonly property int trayHoverCloseMs: 340
     readonly property int notificationTimeoutMs: 5000
+    readonly property int confirmHoldMs: 1000
     readonly property int tooltipDelay: 420
 
     // Formats

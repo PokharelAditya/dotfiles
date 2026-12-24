@@ -45,7 +45,7 @@ Singleton {
     readonly property color surfaceHigh: _c("surfaceHigh", "#25291d")
     readonly property color foreground: _c("foreground", "#e3e3d7")
     readonly property color muted: _c("muted", "#c6c8b9")
-    readonly property color subtle: _c("subtle", "#868b7c")
+    readonly property color subtle: Qt.tint(_c("subtle", "#868b7c"), Qt.alpha(foreground, 0.22))
     readonly property color accent: _c("accent", "#b7d085")
     readonly property color accentDim: _c("accentDim", "#7c9b3c")
     readonly property color accentText: _c("accentText", "#253600")
@@ -57,10 +57,10 @@ Singleton {
     readonly property color black: _c("black", "#000000")
     readonly property color transparent: "transparent"
 
-    // Opacities (panelOpacity matches kitty's 0.69 background_opacity)
-    readonly property real panelOpacity: 0.69
-    readonly property real expandedOpacity: 0.78
-    readonly property real popupOpacity: 0.86
+    // Only tint the glass; text and icons stay opaque over compositor blur.
+    readonly property real panelOpacity: 0.50
+    readonly property real expandedOpacity: 0.64
+    readonly property real popupOpacity: 0.72
     readonly property real lockScrimOpacity: 0.34
     readonly property real lockCardOpacity: 0.66
     readonly property real disabledOpacity: 0.42
@@ -89,10 +89,10 @@ Singleton {
     readonly property color workspaceInactiveText: Qt.alpha(foreground, 0.60)
     readonly property color workspaceActive: Qt.alpha(accent, 0.90)
     readonly property color workspaceActiveText: accentText
-    readonly property color workspaceSpecial: Qt.alpha(tertiary, 0.24)
-    readonly property color workspaceSpecialHover: Qt.alpha(tertiary, 0.42)
-    readonly property color workspaceSpecialBorder: Qt.alpha(tertiary, 0.48)
-    readonly property color workspaceSpecialText: tertiary
+    readonly property color workspaceSpecial: _c("workspaceSpecialInactive", Qt.alpha(tertiary, 0.11).toString())
+    readonly property color workspaceSpecialHover: Qt.alpha(workspaceSpecial, 0.21)
+    readonly property color workspaceSpecialBorder: Qt.alpha(workspaceSpecial, 0.18)
+    readonly property color workspaceSpecialText: Qt.alpha(workspaceSpecial, 0.76)
     readonly property color workspaceSpecialActive: Qt.alpha(tertiary, 0.92)
     readonly property color workspaceSpecialActiveText: background
 

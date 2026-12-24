@@ -202,7 +202,19 @@ FocusScope {
                 Rectangle {
                     width: 28; height: 28; radius: 14
                     color: refM.containsMouse ? Theme.hover : Theme.chipSurface
-                    Text { anchors.centerIn: parent; text: "󰑐"; color: WeatherService.loading ? Theme.accent : Theme.muted; font.family: Theme.iconFont; font.pixelSize: 14 }
+                    Text {
+                        anchors.centerIn: parent
+                        text: "󰑐"
+                        color: WeatherService.loading ? Theme.accent : Theme.muted
+                        font.family: Theme.iconFont
+                        font.pixelSize: 14
+                        RotationAnimation on rotation {
+                            from: 0; to: 360
+                            duration: 900
+                            loops: Animation.Infinite
+                            running: WeatherService.loading && root.visible
+                        }
+                    }
                     MouseArea { id: refM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: WeatherService.refresh() }
                 }
 
@@ -218,11 +230,34 @@ FocusScope {
         // Current conditions hero card
         Rectangle {
             width: parent.width
-            height: 92
+            height: 94
             radius: 16
             color: Theme.chipSurface
             border.width: 1
             border.color: Theme.border
+            clip: true
+
+            // Smooth atmospheric top-edge sky tint (zero hard circle edge)
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                height: 54
+                opacity: 0.16
+                gradient: Gradient {
+                    orientation: Gradient.Vertical
+                    GradientStop {
+                        position: 0.0
+                        color: {
+                            const code = WeatherService.weatherCode ?? 0;
+                            if (code === 0 || code === 1) return Theme.warning;
+                            if (code >= 51) return Theme.tertiary;
+                            return Theme.accent;
+                        }
+                    }
+                    GradientStop { position: 1.0; color: Theme.transparent }
+                }
+            }
 
             Row {
                 anchors.left: parent.left
@@ -231,11 +266,29 @@ FocusScope {
                 spacing: 14
 
                 Text {
+                    id: heroGlyph
                     text: WeatherService.currentIcon
-                    color: Theme.accent
+                    color: {
+                        const code = WeatherService.weatherCode ?? 0;
+                        if (code === 0 || code === 1) return Theme.warning;
+                        if (code >= 51) return Theme.tertiary;
+                        return Theme.accent;
+                    }
                     font.family: Theme.iconFont
                     font.pixelSize: 44
                     anchors.verticalCenter: parent.verticalCenter
+
+                    transform: Translate {
+                        id: heroFloat
+                        y: 0
+                    }
+
+                    SequentialAnimation {
+                        running: root.visible && WeatherService.ready
+                        loops: Animation.Infinite
+                        NumberAnimation { target: heroFloat; property: "y"; to: -3; duration: 2200; easing.type: Easing.InOutSine }
+                        NumberAnimation { target: heroFloat; property: "y"; to: 3; duration: 2200; easing.type: Easing.InOutSine }
+                    }
                 }
 
                 Column {
@@ -318,12 +371,13 @@ FocusScope {
 
                     Rectangle {
                         required property var modelData
+                        required property int index
                         width: 52
                         height: 70
                         radius: 12
-                        color: Theme.chipSurface
+                        color: index === 0 ? Qt.alpha(Theme.accent, 0.16) : Theme.chipSurface
                         border.width: 1
-                        border.color: Theme.border
+                        border.color: index === 0 ? Theme.borderStrong : Theme.border
 
                         Column {
                             anchors.centerIn: parent
@@ -357,20 +411,38 @@ FocusScope {
             }
         }
 
-        // 5-Day Forecast
+        // 5-Day Forecast with proportional temperature range bars
         Column {
+            id: dailyCol
             visible: WeatherService.daily.length > 0
             width: parent.width
             spacing: 5
 
+            readonly property real weekMin: {
+                let m = 999;
+                for (const d of WeatherService.daily) m = Math.min(m, Number(d.min));
+                return m < 999 ? m : 0;
+            }
+            readonly property real weekMax: {
+                let m = -999;
+                for (const d of WeatherService.daily) m = Math.max(m, Number(d.max));
+                return m > -999 ? m : 1;
+            }
+            readonly property real weekSpan: Math.max(1, weekMax - weekMin)
+
             Repeater {
+                id: dailyRep
                 model: WeatherService.daily
 
                 Item {
+                    id: dailyRow
                     required property var modelData
                     required property int index
                     width: parent.width
                     height: 22
+
+                    readonly property real lowRatio: Math.max(0, Math.min(1, (Number(modelData.min) - dailyCol.weekMin) / dailyCol.weekSpan))
+                    readonly property real highRatio: Math.max(lowRatio + 0.08, Math.min(1, (Number(modelData.max) - dailyCol.weekMin) / dailyCol.weekSpan))
 
                     Text {
                         anchors.left: parent.left
@@ -380,12 +452,12 @@ FocusScope {
                         font.family: Theme.fontFamily
                         font.pixelSize: 12
                         font.weight: index === 0 ? Font.DemiBold : Font.Normal
-                        width: 60
+                        width: 52
                     }
 
                     Text {
                         anchors.left: parent.left
-                        anchors.leftMargin: 76
+                        anchors.leftMargin: 60
                         anchors.verticalCenter: parent.verticalCenter
                         text: WeatherService.iconForCode(modelData.code, true)
                         color: Theme.accent
@@ -395,8 +467,10 @@ FocusScope {
 
                     Text {
                         anchors.left: parent.left
-                        anchors.leftMargin: 106
+                        anchors.leftMargin: 86
                         anchors.verticalCenter: parent.verticalCenter
+                        width: Math.max(40, parent.width - 266)
+                        elide: Text.ElideRight
                         text: WeatherService.labelForCode(modelData.code)
                         color: Theme.subtle
                         font.family: Theme.fontFamily
@@ -409,13 +483,40 @@ FocusScope {
                         spacing: 8
 
                         Text {
-                            text: modelData.min + "°C"
+                            width: 30
+                            horizontalAlignment: Text.AlignRight
+                            text: modelData.min + "°"
                             color: Theme.subtle
                             font.family: Theme.fontFamily
                             font.pixelSize: 12
                         }
+
+                        // Proportional min-to-max temperature range capsule
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 82
+                            height: 5
+                            radius: 2.5
+                            color: Theme.sliderTrack
+                            clip: true
+
+                            Rectangle {
+                                x: parent.width * dailyRow.lowRatio
+                                width: Math.max(6, parent.width * (dailyRow.highRatio - dailyRow.lowRatio))
+                                height: parent.height
+                                radius: 2.5
+                                gradient: Gradient {
+                                    orientation: Gradient.Horizontal
+                                    GradientStop { position: 0.0; color: Theme.tertiary }
+                                    GradientStop { position: 1.0; color: Theme.warning }
+                                }
+                            }
+                        }
+
                         Text {
-                            text: modelData.max + "°C"
+                            width: 30
+                            horizontalAlignment: Text.AlignLeft
+                            text: modelData.max + "°"
                             color: Theme.foreground
                             font.family: Theme.fontFamily
                             font.pixelSize: 12

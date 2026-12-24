@@ -2,10 +2,6 @@
 ---- KEYBINDINGS ----
 ---------------------
 
-hl.config({
-  binds = { window_direction_monitor_fallback = false },
-})
-
 function KEYBINDINGS(m)
 
   -- HYPRLAND --
@@ -18,20 +14,38 @@ function KEYBINDINGS(m)
   hl.bind(m .. ALT .. "B", hl.dsp.exec_cmd(Q_CYCLE_MONITOR))
 
   hl.bind(m .. SH .. "B", hl.dsp.exec_cmd(Q_PERF_BAR))
-  hl.bind(m .. "Z", hl.dsp.exec_cmd(Q_PERF_PANEL))
+  hl.bind(m .. "I", hl.dsp.exec_cmd(Q_PERF_PANEL))
+
+  hl.bind(m .. "A", hl.dsp.exec_cmd(Q_LAUNCHER_APPS))
+  hl.bind(m .. SH .. "A", hl.dsp.exec_cmd(Q_LAUNCHER_WINDOWS))
+
+  hl.bind(m .. "N", hl.dsp.exec_cmd(Q_NOTIFICATIONS))
+  hl.bind(m .. SH .. "N", hl.dsp.exec_cmd(Q_DISMISS_TOAST))
+  hl.bind(m .. ALT .. "N", hl.dsp.exec_cmd(Q_DND_NOTIFICATIONS))
+
+  hl.bind(m .. SH .. "S", hl.dsp.exec_cmd(Q_CAPTURE))
+  hl.bind("Print", hl.dsp.exec_cmd(Q_SS))
+  hl.bind(m .. "S", hl.dsp.exec_cmd(Q_SS_FULL))
+  hl.bind(m .. "R", hl.dsp.exec_cmd(Q_RECORD))
+
+  hl.bind(m .. "T", hl.dsp.exec_cmd(Q_TUNES))
+
+  hl.bind(m .. "V", hl.dsp.exec_cmd(Q_CLIPBOARD))
+  hl.bind(m .. ALT .. "V", hl.dsp.exec_cmd(Q_CLIPBOARD_IMAGES))
+  hl.bind(m .. "semicolon", hl.dsp.exec_cmd(Q_EMOJIS))
+
+  -- U for system updates, G for, Z for disabling enabling hypridle mode
 
   hl.bind("XF86Launch4", hl.dsp.exec_cmd(Q_LOCK))
   hl.bind("Scroll_Lock", hl.dsp.exec_cmd(Q_LOCK))
   hl.bind(m .. "X", hl.dsp.exec_cmd(Q_SETTINGS))
-
-  hl.bind(m .. "A", hl.dsp.exec_cmd(Q_LAUNCHER))
   hl.bind(m .. "P", hl.dsp.exec_cmd(Q_POWER))
-  hl.bind(m .. "N", hl.dsp.exec_cmd(Q_NOTIFICATIONS))
 
   -- APPS --
-  hl.bind(m .. "T", hl.dsp.exec_cmd(TERM))
+  hl.bind(m .. "return", hl.dsp.exec_cmd(TERM))
   hl.bind(m .. "B", hl.dsp.exec_cmd(BROWSER))
   hl.bind(m .. "E", hl.dsp.exec_cmd(FILE))
+  hl.bind(MOD .. "O", hl.dsp.exec_cmd(NOTES))
   hl.bind(m .. ALT .. "E", hl.dsp.exec_cmd(ALT_FILE))
   hl.bind(MOD .. ALT .. "D", hl.dsp.exec_cmd(VC_OVERLAY))
   hl.bind(m .. ALT .. "W", hl.dsp.exec_cmd(WALL))

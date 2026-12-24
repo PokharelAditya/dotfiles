@@ -16,6 +16,8 @@ FocusScope {
     }
 
     readonly property bool isRecord: ShellState.captureTab === "record"
+    readonly property string selectedOutput: CaptureService.panelOutput(isRecord)
+    readonly property bool micMuted: StateStore.recordAudioInput && Desktop.micMuted
 
     Column {
         anchors.fill: parent
@@ -28,6 +30,7 @@ FocusScope {
             height: 32
 
             Row {
+                id: tabStrip
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 6
@@ -89,17 +92,65 @@ FocusScope {
                 }
             }
 
-            // Screenshot delay chip (0s / 3s / 5s)
+            // Each tab remembers its own target even after the panel closes.
             Rectangle {
-                visible: !root.isRecord
+                id: outputChip
+                visible: !root.isRecord || !CaptureService.recording
+                anchors.right: parent.right
+                anchors.rightMargin: optionChip.visible ? optionChip.width + 6 : 0
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(outputName.implicitWidth + 38, Math.max(52, parent.width - tabStrip.width - anchors.rightMargin - 6))
+                height: 26
+                radius: 13
+                color: outputMouse.containsMouse ? Theme.hover : Theme.chipSurface
+                border.width: 1
+                border.color: outputMouse.containsMouse ? Theme.borderStrong : Theme.border
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 9
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "󰍹"
+                    font.family: Theme.iconFont
+                    font.pixelSize: 13
+                    color: Theme.accent
+                }
+                Text {
+                    id: outputName
+                    anchors.left: parent.left
+                    anchors.leftMargin: 27
+                    anchors.right: parent.right
+                    anchors.rightMargin: 9
+                    anchors.verticalCenter: parent.verticalCenter
+                    elide: Text.ElideMiddle
+                    text: root.selectedOutput
+                    color: Theme.foreground
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Settings.smallFontSize
+                    font.weight: Font.DemiBold
+                }
+                MouseArea {
+                    id: outputMouse
+                    anchors.fill: parent
+                    enabled: CaptureService.outputs.length > 1
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: CaptureService.cycleOutput(root.isRecord)
+                }
+            }
+
+            // Keep OS mute distinct from whether the mic is included in a recording.
+            Rectangle {
+                id: optionChip
+                visible: !root.isRecord || root.micMuted
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 width: delayRow.implicitWidth + 16
                 height: 26
                 radius: 13
-                color: CaptureService.screenshotDelaySec > 0 ? Theme.chipActive : delayMouse.containsMouse ? Theme.hover : Theme.chipSurface
+                color: root.isRecord ? Theme.dangerSurface : CaptureService.screenshotDelaySec > 0 ? Theme.chipActive : delayMouse.containsMouse ? Theme.hover : Theme.chipSurface
                 border.width: 1
-                border.color: CaptureService.screenshotDelaySec > 0 ? Theme.borderStrong : delayMouse.containsMouse ? Theme.borderStrong : Theme.border
+                border.color: root.isRecord ? Theme.dangerBorder : CaptureService.screenshotDelaySec > 0 || delayMouse.containsMouse ? Theme.borderStrong : Theme.border
                 scale: delayMouse.pressed ? Theme.pressedScale : 1
 
                 Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
@@ -111,15 +162,15 @@ FocusScope {
                     anchors.centerIn: parent
                     spacing: 5
                     Text {
-                        text: "󱎫"
-                        color: CaptureService.screenshotDelaySec > 0 ? Theme.accent : Theme.subtle
+                        text: root.isRecord ? "󰍭" : "󱎫"
+                        color: root.isRecord ? Theme.critical : CaptureService.screenshotDelaySec > 0 ? Theme.accent : Theme.subtle
                         font.family: Theme.iconFont
                         font.pixelSize: 13
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Text {
-                        text: CaptureService.screenshotDelaySec > 0 ? (CaptureService.screenshotDelaySec + "s delay") : "Instant"
-                        color: CaptureService.screenshotDelaySec > 0 ? Theme.foreground : Theme.muted
+                        text: root.isRecord ? "Unmute mic" : CaptureService.screenshotDelaySec > 0 ? (CaptureService.screenshotDelaySec + "s delay") : "Instant"
+                        color: root.isRecord || CaptureService.screenshotDelaySec > 0 ? Theme.foreground : Theme.muted
                         font.family: Theme.fontFamily
                         font.pixelSize: 11
                         font.weight: Font.Medium
@@ -132,7 +183,12 @@ FocusScope {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: CaptureService.cycleScreenshotDelay()
+                    onClicked: {
+                        if (!root.isRecord)
+                            CaptureService.cycleScreenshotDelay();
+                        else if (root.micMuted)
+                            Desktop.toggleMute(true);
+                    }
                 }
             }
         }
@@ -143,7 +199,7 @@ FocusScope {
             width: parent.width
             spacing: 12
 
-            // 3 Capture Action Cards: Select Region | Select Window | Active Monitor
+            // 3 Capture Action Cards: Select Region | Select Window | Full Display
             Row {
                 width: parent.width
                 spacing: 10
@@ -152,7 +208,7 @@ FocusScope {
                     model: [
                         { id: "region", label: "Select Region", sub: "Drag area", icon: "󰩭" },
                         { id: "window", label: "Select Window", sub: "Click window", icon: "󰖯" },
-                        { id: "monitor", label: "Active Monitor", sub: "Full display", icon: "󰍹" }
+                        { id: "monitor", label: "Full Display", sub: "Selected Monitor", icon: "󰍹" }
                     ]
 
                     Rectangle {
@@ -204,7 +260,7 @@ FocusScope {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: CaptureService.takeScreenshot(modelData.id)
+                            onClicked: CaptureService.takeScreenshot(modelData.id, root.selectedOutput, CaptureService.screenshotDelaySec)
                         }
                     }
                 }
@@ -339,8 +395,8 @@ FocusScope {
 
                 Repeater {
                     model: [
-                        { id: "monitor", label: "Record Monitor", sub: "Active display -> ~/Videos", icon: "󰍹" },
-                        { id: "region", label: "Record Region", sub: "Select area -> ~/Videos", icon: "󰩭" }
+                        { id: "monitor", label: "Full Display", sub: "Selected Monitor", icon: "󰍹" },
+                        { id: "region", label: "Record Region", sub: "Drag area", icon: "󰩭" }
                     ]
 
                     Rectangle {
@@ -392,7 +448,7 @@ FocusScope {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: CaptureService.startRecording(modelData.id)
+                            onClicked: CaptureService.startRecording(modelData.id, root.selectedOutput)
                         }
                     }
                 }
@@ -511,8 +567,8 @@ FocusScope {
                     Row {
                         anchors.centerIn: parent
                         spacing: 6
-                        Text { text: "󰍬"; color: StateStore.recordAudioInput ? Theme.accent : Theme.subtle; font.family: Theme.iconFont; font.pixelSize: 15 }
-                        Text { text: "Mic"; color: StateStore.recordAudioInput ? Theme.foreground : Theme.muted; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
+                        Text { text: root.micMuted ? "󰍭" : "󰍬"; color: root.micMuted ? Theme.critical : StateStore.recordAudioInput ? Theme.accent : Theme.subtle; font.family: Theme.iconFont; font.pixelSize: 15 }
+                        Text { text: root.micMuted ? "Mic muted" : "Mic"; color: StateStore.recordAudioInput ? Theme.foreground : Theme.muted; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
                     }
                     MouseArea {
                         id: micMouse

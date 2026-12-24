@@ -4,34 +4,43 @@ import QtQuick
 import "../.."
 
 // Compensates for Hyprland's low touchpad scroll_factor (0.25) inside QML
-// ListView / GridView / Flickable panels while leaving mouse wheel completely untouched!
+// ListView / GridView / Flickable panels. Set mouseStep to also handle wheel notches.
 WheelHandler {
     id: root
 
     property Flickable flickable: parent as Flickable
     property bool horizontal: false
     property real touchpadMultiplier: Keybinds.scroll.panelTouchpadBoost
+    property real mouseStep: 0
 
     acceptedDevices: PointerDevice.TouchPad | PointerDevice.Mouse
+    target: null
+
+    function scrollBy(pixels: real): void {
+        if (!flickable || !pixels)
+            return;
+        if (flickable.flicking)
+            flickable.cancelFlick();
+        // ListView's origin can move when variable-height rows are recycled.
+        const start = horizontal ? flickable.originX : flickable.originY;
+        const span = horizontal ? flickable.contentWidth - flickable.width : flickable.contentHeight - flickable.height;
+        const pos = (horizontal ? flickable.contentX : flickable.contentY) + pixels;
+        const clamped = Math.max(start, Math.min(start + Math.max(0, span), pos));
+        if (horizontal)
+            flickable.contentX = clamped;
+        else
+            flickable.contentY = clamped;
+    }
 
     onWheel: event => {
-        if (!flickable || !Desktop.isTouchpadWheel(event)) {
+        const touchpad = Desktop.isTouchpadWheel(event);
+        if (!flickable || (!touchpad && !mouseStep)) {
             event.accepted = false;
             return;
         }
-        if (horizontal) {
-            const px = event.pixelDelta.x !== 0 ? event.pixelDelta.x : event.pixelDelta.y;
-            const ax = event.angleDelta.x !== 0 ? event.angleDelta.x : event.angleDelta.y;
-            const delta = (px !== 0 ? px : (ax / 3.0)) * touchpadMultiplier;
-            const maxX = Math.max(0, flickable.contentWidth - flickable.width);
-            flickable.contentX = Math.max(0, Math.min(maxX, flickable.contentX - delta));
-        } else {
-            const py = event.pixelDelta.y;
-            const ay = event.angleDelta.y;
-            const delta = (py !== 0 ? py : (ay / 3.0)) * touchpadMultiplier;
-            const maxY = Math.max(0, flickable.contentHeight - flickable.height);
-            flickable.contentY = Math.max(0, Math.min(maxY, flickable.contentY - delta));
-        }
+        const pixel = horizontal && event.pixelDelta.x ? event.pixelDelta.x : event.pixelDelta.y;
+        const angle = horizontal && event.angleDelta.x ? event.angleDelta.x : event.angleDelta.y;
+        scrollBy(touchpad ? -(pixel || angle / 3) * touchpadMultiplier : -Math.sign(angle) * mouseStep);
         event.accepted = true;
     }
 }

@@ -44,22 +44,25 @@ Singleton {
             },
             "power": {
                 "close": ["Escape", "q"],
-                "prev": "Left",
-                "next": "Right",
-                "activate": ["Return", "Enter", "Space"],
-                "action1": "1",
-                "action2": "2",
-                "action3": "3",
-                "action4": "4",
-                "action5": "5"
+                "lock": "l",
+                "exit": "e",
+                "hibernate": "h",
+                "reboot": "r",
+                "shutdown": "s"
             },
             "launcher": {
-                "close": ["Escape", "q"],
-                "up": "Up",
-                "down": "Down",
+                "close": ["Escape", "Ctrl+Q"],
+                "up": ["Up", "Ctrl+K"],
+                "down": ["Down", "Ctrl+J"],
                 "nextTab": "Tab",
                 "prevTab": "Shift+Tab",
-                "activate": ["Return", "Enter"]
+                "leftTab": "Ctrl+H",
+                "rightTab": "Ctrl+L",
+                "activate": ["Return", "Enter", "Ctrl+O"],
+                "closeWindow": "Ctrl+Shift+Q",
+                "sortRecent": "Ctrl+R",
+                "sortAlpha": "Ctrl+A",
+                "sortFrequent": "Ctrl+M"
             },
             "tray": {
                 "close": ["Escape", "q"],
@@ -77,10 +80,16 @@ Singleton {
                 "close": ["Escape", "q"],
                 "clearSearch": "Escape"
             },
-            "notifications": { "close": ["Escape", "q"] },
+            "notifications": {
+                "close": ["Escape", "q"],
+                "scrollDown": "j",
+                "scrollUp": "k",
+                "toggleDnd": "d",
+                "clearAll": "c"
+            },
             "capture": { "close": ["Escape", "q"] },
             "controls": { "close": ["Escape", "q"] },
-            "performance": { "close": ["Escape", "q"] },
+            "performance": { "close": ["Escape", "q"], "cycleProfile": "p" },
             "timer": { "close": ["Escape", "q"] },
             "lock": {
                 "submit": ["Return", "Enter"],
@@ -155,6 +164,13 @@ Singleton {
                 "touchpadAngleScale": 3.0
             },
             "workspaces": { "cooldownMs": 110 },
+            "launcher": {
+                "mouseStepPx": 72,
+                "touchpadThreshold": 22,
+                "touchpadCooldownMs": 180,
+                "touchpadAngleScale": 3.0
+            },
+            "notifications": { "mouseStepPx": 84, "keyStepPx": 84 },
             "panelTouchpadBoost": 4.0
         }
     })

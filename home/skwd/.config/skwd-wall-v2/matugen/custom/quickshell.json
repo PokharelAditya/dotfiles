@@ -14,6 +14,8 @@
   "accentText": "{{ colors.on_primary.default.hex }}",
   "secondary": "{{ colors.secondary.default.hex }}",
   "tertiary": "{{ colors.tertiary.default.hex }}",
+  // Qt #AARRGGBB: faint tertiary tint only for inactive special workspaces.
+  "workspaceSpecialInactive": "#1c{{ colors.tertiary.default.hex_stripped }}",
   "warning": "{{ colors.tertiary.default.hex }}",
   "critical": "{{ colors.error.default.hex }}",
   "criticalContainer": "{{ colors.error_container.default.hex }}",

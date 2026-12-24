@@ -5,14 +5,13 @@ import Quickshell
 import "../.."
 
 // Expanded Control Center Panel:
-// Large horizontal sliders for Volume, Brightness, and Keyboard Backlight (asusd)
+// Large horizontal sliders for Volume and Brightness
 // plus clean 3x3 tools grid.
 FocusScope {
     id: root
 
     property var volWheelState: ({ acc: 0 })
     property var brightWheelState: ({ acc: 0 })
-    property var kbdWheelState: ({ acc: 0 })
 
     readonly property real desiredHeight: Math.ceil(mainCol.implicitHeight + 32)
 
@@ -75,7 +74,7 @@ FocusScope {
         },
         {
             id: "perf",
-            icon: "",
+            icon: "󰘚",
             label: "Performance",
             sub: PerfService.active ? (PerfService.cpuUsage + "% · " + PerfService.cpuTemp + "°C") : "Telemetry",
             active: false,
@@ -91,7 +90,7 @@ FocusScope {
         },
         {
             id: "power",
-            icon: "⏻",
+            icon: "󰐥",
             label: "Power",
             sub: "Lock & Session",
             active: false,
@@ -111,6 +110,28 @@ FocusScope {
         else if (toolId === "power") ShellState.openPower();
     }
 
+    // Seamless top-edge atmospheric wash (follows active profile, zero hard circle edge!)
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: 96
+        opacity: 0.14
+        z: 0
+        gradient: Gradient {
+            orientation: Gradient.Vertical
+            GradientStop {
+                position: 0.0
+                color: ProfileService.profile === "performance"
+                    ? Theme.warning
+                    : ProfileService.profile === "quiet"
+                        ? Theme.tertiary
+                        : Theme.accent
+            }
+            GradientStop { position: 1.0; color: Theme.transparent }
+        }
+    }
+
     Column {
         id: mainCol
         anchors.left: parent.left
@@ -120,6 +141,7 @@ FocusScope {
         anchors.rightMargin: 16
         anchors.topMargin: 16
         spacing: 12
+        z: 1
 
         // Header
         Item {
@@ -273,7 +295,7 @@ FocusScope {
             }
         }
 
-        // === LARGE HORIZONTAL SLIDERS (Volume, Brightness & Keyboard Backlight) ===
+        // === LARGE HORIZONTAL SLIDERS (Volume & Brightness) ===
         Column {
             width: parent.width
             spacing: 8
@@ -314,7 +336,11 @@ FocusScope {
                     anchors.bottom: parent.bottom
                     width: parent.width * volSliderCard.displayRatio
                     radius: 13
-                    color: Desktop.muted ? Qt.alpha(Theme.subtle, 0.16) : Qt.alpha(Theme.accent, 0.28)
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: Desktop.muted ? Qt.alpha(Theme.subtle, 0.14) : Qt.alpha(Theme.accent, 0.18) }
+                        GradientStop { position: 1.0; color: Desktop.muted ? Qt.alpha(Theme.subtle, 0.22) : Qt.alpha(Theme.accent, 0.36) }
+                    }
 
                     Rectangle {
                         visible: parent.width > 8 && !Desktop.muted
@@ -322,7 +348,7 @@ FocusScope {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.rightMargin: 5
                         width: 3
-                        height: 18
+                        height: 20
                         radius: 1.5
                         color: Theme.accent
                     }
@@ -471,7 +497,11 @@ FocusScope {
                     anchors.bottom: parent.bottom
                     width: parent.width * brightSliderCard.displayRatio
                     radius: 13
-                    color: Qt.alpha(Theme.warning, 0.24)
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: Qt.alpha(Theme.warning, 0.14) }
+                        GradientStop { position: 1.0; color: Qt.alpha(Theme.warning, 0.32) }
+                    }
 
                     Rectangle {
                         visible: parent.width > 8
@@ -479,7 +509,7 @@ FocusScope {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.rightMargin: 5
                         width: 3
-                        height: 18
+                        height: 20
                         radius: 1.5
                         color: Theme.warning
                     }
@@ -542,117 +572,6 @@ FocusScope {
                     font.weight: Font.Bold
                 }
             }
-
-            // 3. Keyboard Backlight Slider (via asusd Aura D-Bus!)
-            Rectangle {
-                id: kbdSliderCard
-                visible: ProfileService.kbdAvailable
-                width: parent.width
-                height: 42
-                radius: 14
-                color: Theme.inputSurface
-                border.width: 1
-                border.color: kbdDragArea.containsMouse || kbdDragArea.pressed ? Theme.borderStrong : Theme.border
-                clip: true
-
-                Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
-                readonly property real ratio: ProfileService.kbdMax > 0
-                    ? Math.max(0, Math.min(1, ProfileService.kbdLevel / ProfileService.kbdMax))
-                    : 0
-                property real displayRatio: ratio
-                Behavior on displayRatio {
-                    enabled: !kbdDragArea.pressed
-                    NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
-                }
-
-                WheelHandler {
-                    acceptedDevices: PointerDevice.TouchPad | PointerDevice.Mouse
-                    onWheel: event => {
-                        const k = Keybinds.scroll.keyboardBacklight;
-                        const d = Desktop.consumeLevelWheel(event, root.kbdWheelState, k.mouseStep, k.touchpadStep, k.touchpadThreshold);
-                        if (d !== 0)
-                            ProfileService.adjustKbdBacklight(d > 0 ? 1 : -1);
-                        event.accepted = true;
-                    }
-                }
-
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    width: parent.width * kbdSliderCard.displayRatio
-                    radius: 13
-                    color: Qt.alpha(Theme.tertiary, 0.24)
-
-                    Rectangle {
-                        visible: parent.width > 8
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.rightMargin: 5
-                        width: 3
-                        height: 18
-                        radius: 1.5
-                        color: Theme.tertiary
-                    }
-                }
-
-                MouseArea {
-                    id: kbdDragArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-
-                    function apply(xPos: real): void {
-                        const frac = Math.max(0, Math.min(1, xPos / Math.max(1, width)));
-                        ProfileService.setKbdBacklight(Math.round(frac * ProfileService.kbdMax));
-                    }
-
-                    onPressed: event => apply(event.x)
-                    onPositionChanged: event => {
-                        if (pressed)
-                            apply(event.x);
-                    }
-                    onWheel: event => {
-                        const k = Keybinds.scroll.keyboardBacklight;
-                        const d = Desktop.consumeLevelWheel(event, root.kbdWheelState, k.mouseStep, k.touchpadStep, k.touchpadThreshold);
-                        if (d !== 0)
-                            ProfileService.adjustKbdBacklight(d > 0 ? 1 : -1);
-                        event.accepted = true;
-                    }
-                }
-
-                Text {
-                    anchors.left: parent.left
-                    anchors.leftMargin: 13
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: ProfileService.kbdIcon
-                    color: ProfileService.kbdLevel > 0 ? Theme.tertiary : Theme.subtle
-                    font.family: Theme.iconFont
-                    font.pixelSize: 16
-                }
-
-                Text {
-                    anchors.left: parent.left
-                    anchors.leftMargin: 42
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "Keyboard Backlight"
-                    color: Theme.foreground
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Settings.fontSize
-                    font.weight: Font.DemiBold
-                }
-
-                Text {
-                    anchors.right: parent.right
-                    anchors.rightMargin: 14
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: ProfileService.kbdLabel
-                    color: ProfileService.kbdLevel > 0 ? Theme.foreground : Theme.subtle
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Settings.fontSize
-                    font.weight: Font.Bold
-                }
-            }
         }
 
         // === TOOLS GRID (3x3) ===
@@ -671,7 +590,7 @@ FocusScope {
                     readonly property bool hovered: tileMouse.containsMouse
 
                     width: (parent.width - 16) / 3
-                    height: 70
+                    height: 76
                     radius: 14
                     color: tileMouse.pressed
                         ? Theme.pressed
@@ -688,26 +607,56 @@ FocusScope {
                         : (modelData.active || hovered)
                             ? Theme.borderStrong
                             : Theme.border
-                    scale: tileMouse.pressed ? Theme.pressedScale : 1
+                    scale: tileMouse.pressed ? Theme.pressedScale : hovered ? 1.02 : 1.0
 
                     Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
                     Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
 
+                    // Active micro-dot indicator on live tiles (Recording, Timer, Unread, DND)
+                    Rectangle {
+                        visible: tile.modelData.active
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.topMargin: 8
+                        anchors.rightMargin: 8
+                        width: 6
+                        height: 6
+                        radius: 3
+                        color: tile.modelData.danger ? Theme.recording : Theme.accent
+                    }
+
                     Column {
                         anchors.centerIn: parent
                         width: parent.width - 14
-                        spacing: 3
+                        spacing: 4
 
-                        Text {
+                        // Centered soft icon badge so all 9 icons share crisp visual weight
+                        Rectangle {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: tile.modelData.icon
+                            width: 28
+                            height: 28
+                            radius: 9
                             color: tile.modelData.danger && (tile.modelData.active || tile.hovered)
-                                ? Theme.critical
+                                ? Qt.alpha(Theme.critical, 0.18)
                                 : (tile.modelData.active || tile.hovered)
-                                    ? Theme.accent
-                                    : Theme.foreground
-                            font.family: Theme.iconFont
-                            font.pixelSize: 20
+                                    ? Qt.alpha(Theme.accent, 0.18)
+                                    : Qt.alpha(Theme.foreground, 0.06)
+
+                            Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: tile.modelData.icon
+                                color: tile.modelData.danger && (tile.modelData.active || tile.hovered)
+                                    ? Theme.critical
+                                    : (tile.modelData.active || tile.hovered)
+                                        ? Theme.accent
+                                        : Theme.foreground
+                                font.family: Theme.iconFont
+                                font.pixelSize: 16
+                                scale: tile.hovered ? 1.08 : 1.0
+                                Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+                            }
                         }
 
                         Text {

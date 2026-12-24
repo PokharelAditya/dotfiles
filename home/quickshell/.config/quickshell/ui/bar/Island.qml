@@ -136,6 +136,13 @@ PanelWindow {
 
     Connections {
         target: ShellState
+        function onToggleTrayRequested(): void {
+            if (!root.isMain || !rightLoader.item)
+                return;
+            focusHoldTimer.stop();
+            root.osdFocusKind = "";
+            rightLoader.item.toggleTray();
+        }
         function onMediaPulseRevisionChanged(): void {
             if (MediaService.hasMedia)
                 root.triggerOsdFocus("media", 1800);
@@ -284,7 +291,7 @@ PanelWindow {
         if (displayedFocusKind === "volume" || displayedFocusKind === "brightness" || displayedFocusKind === "kbd")
             return Math.min(cap, 272);
         if (displayedFocusKind === "media")
-            return Math.min(cap, Math.max(220, mediaFocusMeasure.desiredWidth));
+            return Math.min(cap, mediaFocusView.desiredWidth);
         return barWidth;
     }
 
@@ -392,6 +399,7 @@ PanelWindow {
         barMaxWidth: barMaxWidth,
         leftWidth: leftContentWidth,
         rightWidth: rightContentWidth,
+        trayOpen: rightLoader.item?.trayOpen ?? false,
         wsWidth: workspaces.implicitWidth,
         surfaceHeight: root.height,
         exclusiveZone: root.exclusiveZone,
@@ -431,38 +439,14 @@ PanelWindow {
         radius: Math.round(island.radius)
     }
     mask: isModal ? null : islandMask
+    // The modal click catcher spans the display; the glass never should.
+    BackgroundEffect.blurRegion: islandMask
 
     // Transparent full-screen click-outside catcher active only in modal modes
     MouseArea {
         anchors.fill: parent
         visible: root.isModal
         onPressed: ShellState.closeOverlay()
-    }
-
-    // Off-screen text width measurement for Media focus pill so it hugs content WITHOUT overflowing edges
-    Item {
-        id: mediaFocusMeasure
-        visible: false
-        Text {
-            id: mfTitleM
-            text: MediaService.trackTitle || MediaService.playerIdentity
-            textFormat: Text.PlainText
-            font.family: Theme.fontFamily
-            font.pixelSize: Settings.fontSize
-            font.weight: Font.DemiBold
-        }
-        Text {
-            id: mfArtistM
-            text: MediaService.trackArtist ? ("· " + MediaService.trackArtist) : ""
-            textFormat: Text.PlainText
-            font.family: Theme.fontFamily
-            font.pixelSize: Settings.smallFontSize + 1
-        }
-        readonly property real desiredWidth: Math.ceil(
-            22 /* art */ + 9 + mfTitleM.implicitWidth
-            + (MediaService.trackArtist !== "" ? (6 + Math.min(mfArtistM.implicitWidth, 130)) : 0)
-            + 9 + 18 /* 4-bar eq */ + 24 /* left+right margins */
-        )
     }
 
     Rectangle {
@@ -492,6 +476,16 @@ PanelWindow {
         }
         Behavior on border.color {
             ColorAnimation { duration: 220 }
+        }
+
+        // A soft reflection at the upper edge, without an extra blur pass.
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            gradient: Gradient {
+                GradientStop { position: 0; color: Qt.alpha(Theme.foreground, 0.055) }
+                GradientStop { position: 0.7; color: Qt.alpha(Theme.foreground, 0) }
+            }
         }
 
         // Subtle aesthetic inner tint glow during pill focus
@@ -584,15 +578,21 @@ PanelWindow {
                 id: mediaFocusView
                 anchors.fill: parent
                 visible: root.displayedFocusKind === "media"
+                readonly property real padding: 11
+                readonly property real artistWidth: Math.min(mfArtist.implicitWidth, 130)
+                readonly property real fixedWidth: cover.width + equalizer.width + 2 * mediaFocusRow.spacing
+                readonly property real desiredWidth: Math.ceil(2 * padding + fixedWidth + mfTitle.implicitWidth
+                    + (artistWidth > 0 ? metadata.spacing + artistWidth : 0))
 
                 Row {
                     id: mediaFocusRow
-                    anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 12
-                    spacing: 9
+                    anchors.centerIn: parent
+                    width: Math.max(0, Math.min(parent.width, mediaFocusView.desiredWidth) - 2 * mediaFocusView.padding)
+                    height: parent.height
+                    spacing: 10
 
                     ClippingRectangle {
+                        id: cover
                         width: 22
                         height: 22
                         radius: 11
@@ -604,6 +604,7 @@ PanelWindow {
                         Image {
                             id: focusArt
                             anchors.fill: parent
+                            sourceSize: Qt.size(48, 48)
                             source: (focusPillLayer.visible && mediaFocusView.visible) ? MediaService.trackArtUrl : ""
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
@@ -621,26 +622,28 @@ PanelWindow {
                         }
                     }
 
-                    // Text area strictly bounded between album art and equalizer bars!
+                    // Reserve the artist's actual width first, so short artists
+                    // leave space for the title rather than a gap before Cava.
                     Item {
-                        width: Math.max(40, mediaFocusRow.width - 22 - 18 - 18)
+                        width: Math.max(0, mediaFocusRow.width - mediaFocusView.fixedWidth)
                         height: parent.height
                         anchors.verticalCenter: parent.verticalCenter
                         clip: true
 
                         Row {
+                            id: metadata
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.width
                             spacing: 6
+                            readonly property real artistSpace: mediaFocusView.artistWidth > 0
+                                ? Math.min(mediaFocusView.artistWidth, Math.max(width * 0.38, width - mfTitle.implicitWidth - spacing)) : 0
 
                             Text {
                                 id: mfTitle
-                                text: MediaService.trackTitle || MediaService.playerIdentity
+                                text: MediaService.trackTitle.trim() || MediaService.playerIdentity
                                 textFormat: Text.PlainText
                                 elide: Text.ElideRight
-                                width: MediaService.trackArtist !== ""
-                                    ? Math.min(implicitWidth, Math.max(60, parent.width * 0.62))
-                                    : Math.min(implicitWidth, parent.width)
+                                width: Math.max(0, parent.width - (metadata.artistSpace > 0 ? metadata.artistSpace + metadata.spacing : 0))
                                 color: Theme.foreground
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Settings.fontSize
@@ -649,9 +652,11 @@ PanelWindow {
                             }
 
                             Text {
-                                visible: MediaService.trackArtist !== "" && (parent.width - mfTitle.width - 6) > 24
-                                width: Math.max(0, parent.width - mfTitle.width - 6)
-                                text: "· " + MediaService.trackArtist
+                                id: mfArtist
+                                visible: metadata.artistSpace > 0
+                                width: metadata.artistSpace
+                                text: MediaService.trackArtist.trim() ? "· " + MediaService.trackArtist.trim() : ""
+                                horizontalAlignment: Text.AlignRight
                                 textFormat: Text.PlainText
                                 elide: Text.ElideRight
                                 color: Theme.muted
@@ -663,6 +668,7 @@ PanelWindow {
                     }
 
                     Row {
+                        id: equalizer
                         width: 18
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 2
@@ -672,7 +678,7 @@ PanelWindow {
                             model: 4
                             Rectangle {
                                 required property int index
-                                readonly property int level: MediaService.visualizerEnabled ? (MediaService.cavaBars[index * 2] ?? 25) : 40
+                                readonly property int level: mediaFocusView.visible && MediaService.visualizerEnabled ? (MediaService.cavaBars[index * 2] ?? 25) : 40
                                 width: 3
                                 height: MediaService.isPlaying ? Math.max(4, Math.round(4 + (level / 100.0) * 10)) : 4
                                 radius: 1.5
@@ -1065,7 +1071,7 @@ PanelWindow {
                 id: toastPill
                 anchors.fill: parent
                 visible: root.displayedFocusKind === "toast"
-                item: Notifications.activeToast || root.cachedToast
+                incoming: root.cachedToast
             }
         }
 

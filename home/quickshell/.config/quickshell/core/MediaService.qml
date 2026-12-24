@@ -152,6 +152,8 @@ Singleton {
     // === PER-APP PIPEWIRE STREAM VOLUME (same as pavucontrol!) ===
     // Track ALL PipeWire stream audio nodes (both isSink true/false; filter to Stream/Output/Audio after ready!)
     readonly property var audioStreamNodes: {
+        if (!hasMedia || !ShellState.barsVisible || ShellState.locked || ProfileService.sleeping)
+            return [];
         const list = [];
         for (const n of Pipewire.nodes.values) {
             if (!n || !n.isStream || !n.audio)
@@ -322,8 +324,9 @@ Singleton {
     }
 
     readonly property bool visualizerEnabled: StateStore.visualizerEnabled
-    // Only run Cava while media is actively playing AND visualizer is enabled AND bar is visible!
-    readonly property bool cavaShouldRun: isPlaying && visualizerEnabled && ShellState.barsVisible && !ShellState.locked
+    property bool visualizerVisible: false
+    readonly property bool cavaShouldRun: isPlaying && visualizerEnabled && visualizerVisible
+        && ShellState.barsVisible && !ShellState.locked && !ProfileService.sleeping
 
     property string _lastTrackKey: ""
     property int _lastPlayerCount: 0
@@ -679,7 +682,8 @@ Singleton {
                 const vals = [];
                 for (let i = 0; i < 8; i++)
                     vals.push(Math.max(0, Math.min(100, parseInt(parts[i], 10) || 0)));
-                root.cavaBars = vals;
+                if (root.cavaShouldRun && vals.some((v, i) => v !== root.cavaBars[i]))
+                    root.cavaBars = vals;
             }
         }
     }

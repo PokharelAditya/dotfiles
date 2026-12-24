@@ -18,6 +18,7 @@ Singleton {
     property bool _tracking: true
     property int statsRevision: 0
     property real nowMs: Date.now()
+    readonly property bool statsVisible: ShellState.mode === "timer" && ShellState.timerTab === "screentime"
 
     function dateKey(date: date): string { return Qt.formatDateTime(date, "yyyy-MM-dd"); }
     function _todayKey(offsetDays = 0): string {
@@ -92,8 +93,8 @@ Singleton {
         return Object.keys(sums).map(app => ({ app: app, seconds: sums[app] })).sort((a, b) => b.seconds - a.seconds);
     }
     readonly property int todayTotalSec: { void statsRevision; return Math.floor(dayTotal(_todayKey())); }
-    readonly property var todayApps: { void statsRevision; return appsForPeriod("today"); }
     readonly property var last7Days: {
+        if (!statsVisible) return [];
         void statsRevision;
         const result = [];
         for (let offset = -6; offset <= 0; offset++) {
@@ -107,6 +108,7 @@ Singleton {
     readonly property int weeklyTotalSec: last7Days.reduce((sum, day) => sum + day.seconds, 0)
     readonly property int weeklyAvgSec: Math.round(weeklyTotalSec / 7)
     readonly property int monthlyTotalSec: {
+        if (!statsVisible) return 0;
         void statsRevision;
         let total = 0;
         for (let offset = 0; offset < 30; offset++) total += dayTotal(_todayKey(-offset));
@@ -128,20 +130,21 @@ Singleton {
         target: ShellState
         function onLockedChanged(): void { root.updateTracking(); }
         function onModeChanged(): void {
-            root.nowMs = Date.now();
-            if (ShellState.mode === "timer") {
+            if (ShellState.mode === "timer" || ShellState.mode === "controls")
+                root.tick();
+            if (ShellState.mode === "timer")
                 root._commitElapsed();
-                root.statsRevision += 1;
-            }
         }
     }
     Connections {
         target: Hyprland
         function onRawEvent(event: HyprlandEvent): void {
             if (event.name !== "activewindow") return;
-            root._commitElapsed();
             const comma = event.data.indexOf(",");
-            root.currentApp = (comma >= 0 ? event.data.slice(0, comma) : event.data).trim();
+            const app = (comma >= 0 ? event.data.slice(0, comma) : event.data).trim();
+            if (app === root.currentApp) return;
+            root._commitElapsed();
+            root.currentApp = app;
         }
     }
     Process {
@@ -157,7 +160,7 @@ Singleton {
     Timer {
         interval: 60000
         repeat: true
-        running: root._tracking
+        running: root._tracking && root.currentApp !== ""
         onTriggered: root._commitElapsed()
     }
     FileView {
@@ -172,7 +175,12 @@ Singleton {
         }
         onLoadFailed: { if (StateStore.dirsReady) root._loaded = true; }
     }
-    Timer { id: saveTimer; interval: 2000; onTriggered: root._saveNow() }
+    Timer { id: saveTimer; interval: 15000; onTriggered: root._saveNow() }
+    Component.onDestruction: {
+        _commitElapsed();
+        saveTimer.stop();
+        _saveNow();
+    }
 
     // Absolute deadlines retain countdowns across sleep, reloads and reboots.
     property int timerTotalSec: StateStore.timerDurationSec
@@ -244,9 +252,9 @@ Singleton {
     }
     function resetStopwatch(): void { stopwatchRunning = false; stopwatchBaseMs = 0; stopwatchLaps = []; saveActivity(); }
     Timer {
-        interval: root.stopwatchRunning && ShellState.mode === "timer" ? 100 : 1000
+        interval: 1000
         repeat: true
-        running: root.timerRunning || (root.stopwatchRunning && ShellState.mode === "timer")
+        running: root.timerRunning
         onTriggered: root.tick()
     }
     FileView {

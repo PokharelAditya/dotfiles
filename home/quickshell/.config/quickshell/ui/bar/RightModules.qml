@@ -17,13 +17,36 @@ Row {
 
     property bool trayHovered: false
     property var volWheelState: ({ acc: 0 })
-    readonly property bool trayOpen: trayHovered || ShellState.trayMenuOpen
+    readonly property bool trayOpen: trayHovered || trayPeek.running || ShellState.trayMenuOpen
     readonly property bool hasAttentionTray: SystemTray.items.values.some(i => i && i.status === Status.NeedsAttention)
 
     Timer {
         id: trayCloseTimer
         interval: Settings.trayHoverCloseMs
         onTriggered: root.trayHovered = false
+    }
+
+    Timer {
+        id: trayPeek
+        interval: Settings.notificationTimeoutMs
+    }
+
+    function toggleTray(): void {
+        if (trayOpen) {
+            trayPeek.stop();
+            trayCloseTimer.stop();
+            trayHovered = false;
+            trayWidget.closeMenu();
+        } else if (trayWidget.count > 0) {
+            trayPeek.restart();
+        }
+    }
+
+    onEnabledChanged: {
+        if (!enabled) {
+            trayPeek.stop();
+            trayHovered = false;
+        }
     }
 
     function enterTray(): void {
@@ -61,7 +84,7 @@ Row {
                 anchors.verticalCenter: parent.verticalCenter
 
                 SequentialAnimation on opacity {
-                    running: CaptureService.recording
+                    running: CaptureService.recording && root.enabled && ShellState.barsVisible && !ShellState.locked
                     loops: Animation.Infinite
                     NumberAnimation { to: 0.25; duration: 600; easing.type: Easing.InOutSine }
                     NumberAnimation { to: 1.0; duration: 600; easing.type: Easing.InOutSine }

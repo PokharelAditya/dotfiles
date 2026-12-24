@@ -21,11 +21,24 @@ FocusScope {
 
     Component.onCompleted: forceActiveFocus()
     Keys.onPressed: event => {
-        if (Keybinds.isClose("notifications", event)) {
+        if (Keybinds.matches("notifications", "scrollDown", event)) {
+            scroll.scrollBy(Keybinds.scroll.notifications.keyStepPx);
+        } else if (Keybinds.matches("notifications", "scrollUp", event)) {
+            scroll.scrollBy(-Keybinds.scroll.notifications.keyStepPx);
+        } else if (Keybinds.matches("notifications", "toggleDnd", event)) {
+            if (!event.isAutoRepeat)
+                Notifications.toggleDnd();
+        } else if (Keybinds.matches("notifications", "clearAll", event)) {
+            if (!event.isAutoRepeat)
+                clearButton.begin(event.key);
+        } else if (Keybinds.isClose("notifications", event)) {
             ShellState.closeOverlay();
-            event.accepted = true;
+        } else {
+            return;
         }
+        event.accepted = true;
     }
+    Keys.onReleased: event => clearButton.releaseKey(event)
 
     Column {
         anchors.fill: parent
@@ -126,29 +139,24 @@ FocusScope {
                 }
 
                 // Clear All button
-                Rectangle {
+                HoldButton {
+                    id: clearButton
+                    panel: root
+                    danger: true
                     visible: Notifications.count > 0
+                    enabled: ShellState.mode === "notifications" && !ShellState.locked
                     height: 28
                     width: clearLbl.implicitWidth + 18
-                    radius: 14
-                    color: clearMouse.containsMouse ? Theme.dangerSurface : Theme.chipSurface
+                    onConfirmed: Notifications.clearAll()
 
                     Text {
                         id: clearLbl
                         anchors.centerIn: parent
                         text: "Clear All"
-                        color: clearMouse.containsMouse ? Theme.critical : Theme.muted
+                        color: clearButton.highlighted ? Theme.critical : Theme.muted
                         font.family: Theme.fontFamily
                         font.pixelSize: Settings.smallFontSize
                         font.weight: Font.Medium
-                    }
-
-                    MouseArea {
-                        id: clearMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: Notifications.clearAll()
                     }
                 }
 
@@ -180,8 +188,6 @@ FocusScope {
                 boundsBehavior: Flickable.StopAtBounds
                 model: Notifications.history
 
-                TouchpadScrollBoost {}
-
                 delegate: Rectangle {
                     id: card
                     required property var modelData
@@ -193,6 +199,12 @@ FocusScope {
                     color: Theme.chipSurface
                     border.width: 1
                     border.color: isCritical ? Theme.dangerBorder : Theme.border
+
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.RightButton
+                        onClicked: Notifications.dismiss(card.modelData.uid)
+                    }
 
                     Row {
                         anchors.fill: parent
@@ -347,6 +359,15 @@ FocusScope {
                     font.pixelSize: Settings.fontSize
                 }
             }
+        }
+    }
+
+    Item {
+        anchors.fill: parent
+        TouchpadScrollBoost {
+            id: scroll
+            flickable: listView
+            mouseStep: Keybinds.scroll.notifications.mouseStepPx
         }
     }
 }
