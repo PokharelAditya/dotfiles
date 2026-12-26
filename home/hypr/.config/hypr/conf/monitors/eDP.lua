@@ -3,7 +3,7 @@
 ------------------------
 
 local resolution = "1920x1080"
-local refreshRate = 144
+local refreshRate = 60
 local position = "3800x1200"
 local scale = 1.0
 
