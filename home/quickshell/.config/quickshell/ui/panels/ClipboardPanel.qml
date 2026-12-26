@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell.Io
+import Quickshell.Widgets
 import "../.."
 import "../widgets"
 
@@ -66,10 +67,26 @@ FocusScope {
         }
     }
 
+    // Seamless top-edge accent wash (clipped cleanly by Island)
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: 84
+        opacity: 0.13
+        z: 0
+        gradient: Gradient {
+            orientation: Gradient.Vertical
+            GradientStop { position: 0.0; color: ShellState.clipboardTab === "emojis" ? Theme.warning : ShellState.clipboardTab === "images" ? Theme.tertiary : Theme.accent }
+            GradientStop { position: 1.0; color: Theme.transparent }
+        }
+    }
+
     Column {
         anchors.fill: parent
         anchors.margins: 14
         spacing: 10
+        z: 1
 
         // Top Bar: Tabs (Text | Images | Emojis) + Clear / Close
         Item {
@@ -441,14 +458,14 @@ FocusScope {
                         onExited: code => { if (code === 0) imgCell.thumbnailReady = true; }
                     }
 
-                    Rectangle {
+                    ClippingRectangle {
                         anchors.fill: parent
                         anchors.margins: 4
                         radius: 12
                         color: Theme.chipSurface
                         border.width: 1
                         border.color: imgMouse.containsMouse ? Theme.borderStrong : Theme.border
-                        clip: true
+                        contentUnderBorder: false
 
                         Image {
                             anchors.fill: parent

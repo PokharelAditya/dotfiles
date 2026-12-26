@@ -185,10 +185,26 @@ FocusScope {
         Quickshell.execDetached(["wl-copy", "--", val]);
     }
 
+    // Seamless top-edge accent wash (clipped cleanly by Island)
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: 84
+        opacity: 0.13
+        z: 0
+        gradient: Gradient {
+            orientation: Gradient.Vertical
+            GradientStop { position: 0.0; color: Theme.accent }
+            GradientStop { position: 1.0; color: Theme.transparent }
+        }
+    }
+
     Column {
         anchors.fill: parent
         anchors.margins: 14
         spacing: 10
+        z: 1
 
         // Header
         Item {
@@ -217,33 +233,46 @@ FocusScope {
                 }
             }
 
-            Rectangle {
+            Row {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                visible: StateStore.calcHistory.length > 0
-                width: clrTxt.implicitWidth + 14
-                height: 24
-                radius: 12
-                color: clrMouse.containsMouse ? Theme.dangerSurface : Theme.chipSurface
+                spacing: 6
 
-                Text {
-                    id: clrTxt
-                    anchors.centerIn: parent
-                    text: "Clear"
-                    color: clrMouse.containsMouse ? Theme.critical : Theme.muted
-                    font.family: Theme.fontFamily
-                    font.pixelSize: 11
+                Rectangle {
+                    visible: StateStore.calcHistory.length > 0
+                    width: clrTxt.implicitWidth + 14
+                    height: 24
+                    radius: 12
+                    color: clrMouse.containsMouse ? Theme.dangerSurface : Theme.chipSurface
+                    border.width: 1
+                    border.color: clrMouse.containsMouse ? Theme.dangerBorder : Theme.border
+
+                    Text {
+                        id: clrTxt
+                        anchors.centerIn: parent
+                        text: "Clear"
+                        color: clrMouse.containsMouse ? Theme.critical : Theme.muted
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 11
+                    }
+
+                    MouseArea {
+                        id: clrMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            StateStore.clearCalcHistory();
+                            root.expr = "";
+                        }
+                    }
                 }
 
-                MouseArea {
-                    id: clrMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        StateStore.clearCalcHistory();
-                        root.expr = "";
-                    }
+                Rectangle {
+                    width: 24; height: 24; radius: 12
+                    color: calcClsM.pressed ? Theme.pressed : calcClsM.containsMouse ? Theme.hover : Theme.chipSurface
+                    Text { anchors.centerIn: parent; text: "󰅖"; color: Theme.muted; font.family: Theme.iconFont; font.pixelSize: 12 }
+                    MouseArea { id: calcClsM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.closeOverlay() }
                 }
             }
         }
@@ -304,14 +333,34 @@ FocusScope {
                         font.pixelSize: 11
                     }
 
-                    Text {
+                    Row {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.livePreview ? ("= " + root.livePreview) : ""
-                        color: Theme.accent
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 15
-                        font.weight: Font.DemiBold
+                        spacing: 6
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.livePreview ? ("= " + root.livePreview) : ""
+                            color: Theme.accent
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 15
+                            font.weight: Font.DemiBold
+                        }
+
+                        Rectangle {
+                            visible: root.livePreview !== ""
+                            width: 22; height: 22; radius: 7
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: copyPrevM.pressed ? Theme.pressed : copyPrevM.containsMouse ? Theme.hover : Theme.chipSurface
+                            Text { anchors.centerIn: parent; text: "󰆏"; color: copyPrevM.containsMouse ? Theme.accent : Theme.muted; font.family: Theme.iconFont; font.pixelSize: 12 }
+                            MouseArea {
+                                id: copyPrevM
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.copyText(root.livePreview)
+                            }
+                        }
                     }
                 }
             }
@@ -348,6 +397,11 @@ FocusScope {
                             : keyMouse.containsMouse
                                 ? Theme.hover
                                 : isOp ? Theme.chipActive : Theme.chipSurface
+                    border.width: 1
+                    border.color: isEq ? Theme.transparent : keyMouse.containsMouse ? Theme.borderStrong : Theme.border
+                    scale: keyMouse.pressed ? Theme.pressedScale : 1
+                    Behavior on color { ColorAnimation { duration: 100 } }
+                    Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
 
                     Text {
                         anchors.centerIn: parent

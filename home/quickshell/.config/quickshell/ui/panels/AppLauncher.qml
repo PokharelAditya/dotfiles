@@ -332,6 +332,21 @@ FocusScope {
         event.accepted = true;
     }
 
+    // Seamless top-edge accent wash (clipped cleanly by Island)
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: 92
+        opacity: 0.12
+        z: 0
+        gradient: Gradient {
+            orientation: Gradient.Vertical
+            GradientStop { position: 0.0; color: root.windowsTab ? Theme.tertiary : Theme.accent }
+            GradientStop { position: 1.0; color: Theme.transparent }
+        }
+    }
+
     Column {
         id: header
         anchors.top: parent.top
@@ -339,6 +354,7 @@ FocusScope {
         anchors.right: parent.right
         anchors.margins: 14
         spacing: 10
+        z: 1
 
         // Search Bar on top
         Rectangle {
@@ -731,28 +747,47 @@ FocusScope {
                         radius: 12
                         color: delegateRoot.selected ? Theme.chipActive : rowMouse.containsMouse ? Theme.hover : Theme.transparent
                         border.width: 1
-                        border.color: delegateRoot.selected ? Theme.border : Theme.transparent
+                        border.color: delegateRoot.selected ? Theme.borderStrong : rowMouse.containsMouse ? Theme.border : Theme.transparent
 
                         Behavior on color {
                             ColorAnimation { duration: 100 }
                         }
+                        Behavior on border.color {
+                            ColorAnimation { duration: 100 }
+                        }
+
+                        // Crisp left selection accent pill
+                        Rectangle {
+                            visible: delegateRoot.selected
+                            anchors.left: parent.left
+                            anchors.leftMargin: 3
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 3
+                            height: 20
+                            radius: 1.5
+                            color: Theme.accent
+                        }
 
                         Row {
                             anchors.fill: parent
-                            anchors.leftMargin: 10
+                            anchors.leftMargin: 12
                             anchors.rightMargin: 10
-                            spacing: 12
+                            spacing: 11
 
-                            // App / Window Icon
-                            Item {
-                                width: delegateRoot.modelData.kind === "window" ? 22 : 28
-                                height: delegateRoot.modelData.kind === "window" ? 22 : 28
+                            // App / Window Icon inside subtle frosted squircle backing
+                            Rectangle {
+                                width: delegateRoot.modelData.kind === "window" ? 26 : 32
+                                height: delegateRoot.modelData.kind === "window" ? 26 : 32
+                                radius: delegateRoot.modelData.kind === "window" ? 8 : 9
+                                color: delegateRoot.selected ? Qt.alpha(Theme.accent, 0.14) : Qt.alpha(Theme.foreground, 0.05)
                                 anchors.verticalCenter: parent.verticalCenter
 
                                 IconImage {
                                     id: itemIcon
-                                    anchors.fill: parent
-                                    implicitSize: parent.width
+                                    anchors.centerIn: parent
+                                    width: delegateRoot.modelData.kind === "window" ? 18 : 24
+                                    height: width
+                                    implicitSize: width
                                     source: delegateRoot.modelData.icon
                                     visible: delegateRoot.modelData.icon !== "" && status !== Image.Error
                                 }
@@ -763,7 +798,7 @@ FocusScope {
                                     text: delegateRoot.modelData.kind === "window" ? "󰖯" : "󰀻"
                                     color: Theme.accent
                                     font.family: Theme.iconFont
-                                    font.pixelSize: delegateRoot.modelData.kind === "window" ? 16 : 20
+                                    font.pixelSize: delegateRoot.modelData.kind === "window" ? 14 : 18
                                 }
                             }
 

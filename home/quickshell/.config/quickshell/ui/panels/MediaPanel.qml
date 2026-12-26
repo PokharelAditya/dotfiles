@@ -176,23 +176,22 @@ FocusScope {
         }
     }
 
-    // Subtle radial bass-reactive corner glow (pure rectangle gradient, zero blur pass)
+    // Seamless bass-reactive atmospheric top wash (zero hard circular cutoff!)
     Rectangle {
         anchors.left: parent.left
+        anchors.right: parent.right
         anchors.top: parent.top
-        anchors.leftMargin: -30
-        anchors.topMargin: -10
-        width: 240
-        height: 240
-        radius: 120
+        height: 160
         visible: MediaService.hasMedia
-        color: Theme.accent
-        opacity: 0.05 + root.bassEnergy * 0.13
-        scale: 0.92 + root.bassEnergy * 0.22
+        opacity: 0.07 + root.bassEnergy * 0.16
         z: 0
+        gradient: Gradient {
+            orientation: Gradient.Vertical
+            GradientStop { position: 0.0; color: Theme.accent }
+            GradientStop { position: 1.0; color: Theme.transparent }
+        }
 
         Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutQuad } }
-        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutQuad } }
     }
 
     // Sheen sweep across the top edge on track change

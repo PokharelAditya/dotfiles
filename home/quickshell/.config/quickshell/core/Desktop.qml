@@ -216,10 +216,10 @@ Singleton {
         }
     }
 
-    // === BATTERY (sysfs ground-truth via udevadm + UPower fallback for health/time estimates) ===
-    // On some ASUS laptops / UPower 1.91.x, UPower.onBattery and DisplayDevice can stay stale
-    // after unplugging. Watching kernel power_supply events via the shared udevadm monitor
-    // gives instant (<5ms), zero-polling plug/unplug detection while keeping UPower metadata.
+    // === BATTERY (zero-fork sysfs FileView ground-truth via udevadm + UPower metadata) ===
+    // Reading /sys/class/power_supply/*/uevent directly via FileView gives instant, zero-fork,
+    // kernel-accurate AC/discharging detection (never stuck on stale UPower.onBattery) while
+    // keeping UPower time-to-empty/full estimates.
     readonly property UPowerDevice battery: {
         const list = UPower.devices.values;
         for (let i = 0; i < list.length; i++) {
@@ -229,12 +229,19 @@ Singleton {
         }
         return UPower.displayDevice;
     }
-    property int _sysAcOnline: -1 // -1 = unknown, 0 = unplugged, 1 = AC online
+    property string _sysBatName: ""
+    property string _sysAcName: ""
+    property string _sysUsb1Name: ""
+    property string _sysUsb2Name: ""
+    property int _sysAcOnline: -1 // -1 = unknown, 0 = offline, 1 = mains online
+    property int _sysUsb1Online: 0
+    property int _sysUsb2Online: 0
     property string _sysBatStatus: "" // "Charging" | "Discharging" | "Full" | "Not charging"
     property int _sysBatPercent: -1
-    property string _sysBatName: "BAT1"
+    property int _sysBatCurrentNow: -1
     property int _sysBatteryHealth: -1
 
+    readonly property bool _anyExternalPower: _sysAcOnline === 1 || _sysUsb1Online === 1 || _sysUsb2Online === 1
     readonly property bool batteryPresent: (!!battery?.ready && battery.isPresent) || _sysBatPercent >= 0
     readonly property int batteryPercent: {
         if (_sysBatPercent >= 0)
@@ -246,15 +253,16 @@ Singleton {
     readonly property bool onBattery: {
         if (!batteryPresent)
             return false;
-        // 1) Kernel power_supply status is ground truth (instant on plug/unplug)
+        // 1) Explicit kernel discharging status is ALWAYS on battery
         const raw = _sysBatStatus.trim().toLowerCase();
         if (raw === "discharging")
             return true;
+        // 2) Mains / active USB-C PD online flags (instant on plug/unplug even before EC updates BAT1/status!)
+        if (_anyExternalPower)
+            return false;
         if (_sysAcOnline === 0)
             return true;
-        if (_sysAcOnline === 1)
-            return false;
-        // 2) Fallback to UPower device state when sysfs has not reported yet
+        // 3) Fallback when AC sysfs hasn't reported yet
         if (raw === "charging" || raw === "full")
             return false;
         const st = battery?.state ?? UPowerDeviceState.Unknown;
@@ -266,98 +274,188 @@ Singleton {
     }
     readonly property bool acConnected: batteryPresent && !onBattery
     // Exact 3 states:
-    // 1) Plug icon ONLY when AC connected AND 100% -> "AC"
-    // 2) Lightning bolt icon ONLY when AC connected AND < 100% -> "Charging"
-    // 3) Battery level icons + % ONLY when AC not connected -> "Discharging"
-    readonly property bool pluggedFull: acConnected && batteryPercent >= 100
-    readonly property bool charging: acConnected && batteryPercent < 100
+    // 1) Plug icon when AC connected AND full (100%, Full, or charge-limit held "Not charging") -> "AC"
+    // 2) Lightning bolt icon when AC connected AND actively charging (< 100%) -> "Charging"
+    // 3) Battery level icon + % whenever NOT plugged in -> "Discharging"
+    readonly property bool pluggedFull: acConnected && (
+        batteryPercent >= 100
+        || _sysBatStatus.trim().toLowerCase() === "full"
+        || (_sysBatStatus.trim().toLowerCase() === "not charging" && _sysBatCurrentNow === 0 && batteryPercent >= 50)
+    )
+    readonly property bool charging: acConnected && !pluggedFull
     readonly property bool discharging: batteryPresent && !acConnected
     readonly property bool batteryCritical: discharging && batteryPercent <= Settings.criticalBattery
+    readonly property bool batteryLow: discharging && !batteryCritical && batteryPercent <= 35
 
-    readonly property string batteryNativePath: {
-        const upath = battery?.nativePath ? String(battery.nativePath) : "";
-        return upath !== "" ? upath : _sysBatName;
+    function _parseUevent(raw: string): var {
+        const kv = ({});
+        if (!raw)
+            return kv;
+        const lines = raw.split("\n");
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            const eq = line.indexOf("=");
+            if (eq > 0)
+                kv[line.slice(0, eq)] = line.slice(eq + 1).trim();
+        }
+        return kv;
     }
 
-    function _refreshPowerSupply(): void {
-        powerSupplyProbe.exec([
+    function _applyBatUevent(raw: string): void {
+        const kv = _parseUevent(raw);
+        if (kv["POWER_SUPPLY_STATUS"])
+            _sysBatStatus = kv["POWER_SUPPLY_STATUS"];
+        const cap = parseInt(kv["POWER_SUPPLY_CAPACITY"] ?? "", 10);
+        if (!isNaN(cap) && cap >= 0 && cap <= 100)
+            _sysBatPercent = cap;
+        const cur = parseInt(kv["POWER_SUPPLY_CURRENT_NOW"] ?? kv["POWER_SUPPLY_POWER_NOW"] ?? "", 10);
+        if (!isNaN(cur))
+            _sysBatCurrentNow = Math.abs(cur);
+        const full = Number(kv["POWER_SUPPLY_CHARGE_FULL"] ?? kv["POWER_SUPPLY_ENERGY_FULL"] ?? 0);
+        const design = Number(kv["POWER_SUPPLY_CHARGE_FULL_DESIGN"] ?? kv["POWER_SUPPLY_ENERGY_FULL_DESIGN"] ?? 0);
+        if (full > 0 && design > 0) {
+            const h = Math.round((full * 100) / design);
+            if (h > 0 && h <= 120)
+                _sysBatteryHealth = h;
+        }
+    }
+
+    function _parseUsbAcOnline(raw: string): int {
+        const kv = _parseUevent(raw);
+        if (kv["POWER_SUPPLY_ONLINE"] !== "1")
+            return 0;
+        const st = (kv["POWER_SUPPLY_STATUS"] || "").toLowerCase();
+        const volt = Number(kv["POWER_SUPPLY_VOLTAGE_NOW"] ?? 0);
+        // Only treat USB-C port as AC power when actually sourcing charge (not a passive peripheral)
+        if (st === "charging" || volt > 0)
+            return 1;
+        return 0;
+    }
+
+    function _reloadPowerFiles(): void {
+        if (_sysBatName !== "")
+            batUeventFile.reload();
+        if (_sysAcName !== "")
+            acUeventFile.reload();
+        if (_sysUsb1Name !== "")
+            usb1UeventFile.reload();
+        if (_sysUsb2Name !== "")
+            usb2UeventFile.reload();
+    }
+
+    function _schedulePowerRefresh(withSettle: bool): void {
+        powerRefreshDebounce.restart();
+        if (withSettle)
+            powerSettleTimer.restart();
+    }
+
+    // One-shot sysfs power_supply device discovery at startup (zero recurring forks!)
+    Process {
+        id: powerSupplyDiscover
+        running: true
+        command: [
             "sh", "-c",
-            "ac=0; found_ac=0; bat=''; status=''; cap=''; " +
+            "bat=''; ac=''; u1=''; u2=''; " +
             "for p in /sys/class/power_supply/*; do " +
             "  [ -r \"$p/type\" ] || continue; " +
-            "  t=\"$(cat \"$p/type\" 2>/dev/null)\"; " +
-            "  if [ \"$t\" = 'Mains' ] || [ \"$t\" = 'USB' ]; then " +
-            "    found_ac=1; [ \"$(cat \"$p/online\" 2>/dev/null)\" = '1' ] && ac=1; " +
-            "  elif [ \"$t\" = 'Battery' ] && [ -z \"$bat\" ] && [ -r \"$p/capacity\" ]; then " +
-            "    bat=\"${p##*/}\"; " +
-            "    status=\"$(cat \"$p/status\" 2>/dev/null)\"; " +
-            "    cap=\"$(cat \"$p/capacity\" 2>/dev/null)\"; " +
+            "  n=\"${p##*/}\"; t=\"$(cat \"$p/type\" 2>/dev/null)\"; " +
+            "  if [ \"$t\" = 'Battery' ] && [ -z \"$bat\" ] && [ -r \"$p/uevent\" ]; then bat=\"$n\"; " +
+            "  elif [ \"$t\" = 'Mains' ] && [ -z \"$ac\" ] && [ -r \"$p/uevent\" ]; then ac=\"$n\"; " +
+            "  elif [ \"$t\" = 'USB' ] && [ -r \"$p/uevent\" ]; then " +
+            "    if [ -z \"$u1\" ]; then u1=\"$n\"; elif [ -z \"$u2\" ]; then u2=\"$n\"; fi; " +
             "  fi; " +
             "done; " +
-            "printf '%s|%s|%s|%s\\n' \"$found_ac:$ac\" \"$bat\" \"$status\" \"$cap\""
-        ]);
-    }
-
-    Process {
-        id: powerSupplyProbe
-        onExited: (code, status) => {
-            if (root._pendingPowerRefresh) {
-                root._pendingPowerRefresh = false;
-                root._refreshPowerSupply();
-            }
-        }
+            "printf '%s|%s|%s|%s\\n' \"$bat\" \"$ac\" \"$u1\" \"$u2\""
+        ]
         stdout: StdioCollector {
             onStreamFinished: {
                 const parts = text.trim().split("|");
-                if (parts.length < 4)
+                if (parts.length < 2)
                     return;
-                const acParts = parts[0].split(":");
-                if (acParts.length === 2 && acParts[0] === "1")
-                    root._sysAcOnline = parseInt(acParts[1], 10);
-                if (parts[1])
-                    root._sysBatName = parts[1];
-                if (parts[2])
-                    root._sysBatStatus = parts[2];
-                const cap = parseInt(parts[3], 10);
-                if (!isNaN(cap) && cap >= 0 && cap <= 100)
-                    root._sysBatPercent = cap;
+                root._sysBatName = parts[0] || "";
+                root._sysAcName = parts[1] || "";
+                root._sysUsb1Name = parts[2] || "";
+                root._sysUsb2Name = parts[3] || "";
+                Qt.callLater(root._reloadPowerFiles);
             }
         }
     }
-    property bool _pendingPowerRefresh: false
-    function _queuePowerSupplyRefresh(): void {
-        if (powerSupplyProbe.running) {
-            _pendingPowerRefresh = true;
-            return;
-        }
-        _refreshPowerSupply();
+
+    FileView {
+        id: batUeventFile
+        path: root._sysBatName ? ("/sys/class/power_supply/" + root._sysBatName + "/uevent") : ""
+        printErrors: false
+        onLoaded: root._applyBatUevent(text())
     }
+
+    FileView {
+        id: acUeventFile
+        path: root._sysAcName ? ("/sys/class/power_supply/" + root._sysAcName + "/uevent") : ""
+        printErrors: false
+        onLoaded: {
+            const kv = root._parseUevent(text());
+            if (kv["POWER_SUPPLY_ONLINE"] === "1")
+                root._sysAcOnline = 1;
+            else if (kv["POWER_SUPPLY_ONLINE"] === "0")
+                root._sysAcOnline = 0;
+        }
+    }
+
+    FileView {
+        id: usb1UeventFile
+        path: root._sysUsb1Name ? ("/sys/class/power_supply/" + root._sysUsb1Name + "/uevent") : ""
+        printErrors: false
+        onLoaded: root._sysUsb1Online = root._parseUsbAcOnline(text())
+    }
+
+    FileView {
+        id: usb2UeventFile
+        path: root._sysUsb2Name ? ("/sys/class/power_supply/" + root._sysUsb2Name + "/uevent") : ""
+        printErrors: false
+        onLoaded: root._sysUsb2Online = root._parseUsbAcOnline(text())
+    }
+
     Timer {
         id: powerRefreshDebounce
-        interval: 80
-        onTriggered: root._queuePowerSupplyRefresh()
+        interval: 60
+        onTriggered: root._reloadPowerFiles()
     }
+
+    // Secondary settle read 1.2s after plug/unplug (ASUS EC often updates BAT1 status ~1s after ACAD)
+    Timer {
+        id: powerSettleTimer
+        interval: 1200
+        onTriggered: root._reloadPowerFiles()
+    }
+
+    // Lightweight zero-fork FileView safety heartbeat while bar is visible (guards dropped uevents & % ticks)
+    Timer {
+        id: powerHeartbeatTimer
+        interval: 4000
+        repeat: true
+        running: StateStore.loaded && ShellState.barsVisible && !ShellState.locked && !ProfileService.sleeping && root._sysBatName !== ""
+        onTriggered: root._reloadPowerFiles()
+    }
+
     Connections {
         target: UPower
-        function onOnBatteryChanged(): void { powerRefreshDebounce.restart(); }
+        function onOnBatteryChanged(): void { root._schedulePowerRefresh(true); }
     }
-    // Also refresh power_supply once on unlock (in case charger was unplugged while locked)
     Connections {
         target: ShellState
         function onLockedChanged(): void {
             if (!ShellState.locked)
-                powerRefreshDebounce.restart();
+                root._schedulePowerRefresh(true);
         }
     }
     Connections {
         target: root.battery
-        function onStateChanged(): void { powerRefreshDebounce.restart(); }
-        function onPercentageChanged(): void { powerRefreshDebounce.restart(); }
+        function onStateChanged(): void { root._schedulePowerRefresh(true); }
+        function onPercentageChanged(): void { root._schedulePowerRefresh(false); }
     }
-    Component.onCompleted: _refreshPowerSupply()
 
     readonly property int batteryHealthPercent: {
-        if (batteryPresent && battery.healthSupported && battery.healthPercentage > 0) {
+        if (batteryPresent && battery?.healthSupported && battery.healthPercentage > 0) {
             const raw = battery.healthPercentage;
             // UPower Capacity is 0..100 (e.g. 79.1181), while some bindings normalize to 0..1
             const pct = raw > 1.0 ? raw : (raw * 100.0);
@@ -369,47 +467,26 @@ Singleton {
 
     readonly property string batteryIcon: {
         if (pluggedFull)
-            return "";
+            return "󰚥";
         if (charging)
             return "󱐋";
-        const icons = ["󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"];
-        return icons[Math.max(0, Math.min(9, Math.floor(batteryPercent / 10)))];
+        if (batteryPercent <= 10)
+            return "󰂃";
+        const icons = ["󰂎", "󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"];
+        return icons[Math.max(1, Math.min(10, Math.round(batteryPercent / 10)))];
     }
 
     readonly property string batteryTooltip: {
         if (!batteryPresent)
             return "Battery unavailable";
         const stateWord = pluggedFull ? "AC" : charging ? "Charging" : "Discharging";
-        const seconds = charging ? battery.timeToFull : discharging ? battery.timeToEmpty : 0;
+        const seconds = charging ? (battery?.timeToFull ?? 0) : discharging ? (battery?.timeToEmpty ?? 0) : 0;
         let result = stateWord + " · " + batteryPercent + "%";
         if (seconds > 0)
             result += "\n" + duration(seconds) + (charging ? " until full" : " remaining");
         if (batteryHealthPercent > 0)
             result += "\nHealth · " + batteryHealthPercent + "%";
         return result;
-    }
-
-    // Sysfs fallback for battery health (charge_full/charge_full_design or energy_full/energy_full_design)
-    Process {
-        id: batHealthProbe
-        running: root.batteryNativePath !== ""
-        command: [
-            "sh", "-c",
-            "p=\"/sys/class/power_supply/$1\"; " +
-            "if [ -r \"$p/charge_full\" ] && [ -r \"$p/charge_full_design\" ]; then " +
-            "  awk -v f=\"$(cat \"$p/charge_full\")\" -v d=\"$(cat \"$p/charge_full_design\")\" 'BEGIN{if(d>0) printf \"%d\", (f*100/d)+0.5}'; " +
-            "elif [ -r \"$p/energy_full\" ] && [ -r \"$p/energy_full_design\" ]; then " +
-            "  awk -v f=\"$(cat \"$p/energy_full\")\" -v d=\"$(cat \"$p/energy_full_design\")\" 'BEGIN{if(d>0) printf \"%d\", (f*100/d)+0.5}'; " +
-            "fi",
-            "_", root.batteryNativePath
-        ]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const v = parseInt(text.trim(), 10);
-                if (!isNaN(v) && v > 0 && v <= 120)
-                    root._sysBatteryHealth = v;
-            }
-        }
     }
 
     // === BACKLIGHT (zero-polling udevadm watcher, zero drop-to-0 on reload!) ===
@@ -558,14 +635,16 @@ Singleton {
         command: ["udevadm", "monitor", "--kernel", "--subsystem-match=backlight", "--subsystem-match=leds", "--subsystem-match=power_supply"]
         stdout: SplitParser {
             onRead: line => {
+                if (line.includes("(power_supply)")) {
+                    root._schedulePowerRefresh(true);
+                    return;
+                }
                 if (!line.includes("change"))
                     return;
                 if (line.includes("(backlight)") && root.backlightDevice !== "")
                     brightnessFile.reload();
                 else if (line.includes("(leds)") && line.includes("kbd_backlight"))
                     ProfileService.refreshKbdFromSysfs();
-                else if (line.includes("(power_supply)"))
-                    powerRefreshDebounce.restart();
             }
         }
     }

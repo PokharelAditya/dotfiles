@@ -341,10 +341,26 @@ FocusScope {
         }
     }
 
+    // Seamless top-edge accent wash (clipped cleanly by Island)
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: 92
+        opacity: 0.13
+        z: 0
+        gradient: Gradient {
+            orientation: Gradient.Vertical
+            GradientStop { position: 0.0; color: root.nepaliMode ? Theme.tertiary : Theme.accent }
+            GradientStop { position: 1.0; color: Theme.transparent }
+        }
+    }
+
     Column {
         anchors.fill: parent
         anchors.margins: 16
         spacing: 10
+        z: 1
 
         // Dual Date Header + Calendar Switcher (English AD | नेपाली BS)
         Item {
@@ -384,12 +400,15 @@ FocusScope {
                 spacing: 4
 
                 Rectangle {
-                    width: langTxt.implicitWidth + 16
+                    width: langTxt.implicitWidth + 18
                     height: 28
                     radius: 14
-                    color: Theme.chipActive
+                    color: langM.pressed ? Theme.pressed : langM.containsMouse ? Qt.alpha(Theme.accent, 0.28) : Theme.chipActive
                     border.width: 1
                     border.color: Theme.borderStrong
+                    scale: langM.pressed ? Theme.pressedScale : 1
+                    Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                    Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
 
                     Text {
                         id: langTxt
@@ -402,29 +421,40 @@ FocusScope {
                     }
 
                     MouseArea {
+                        id: langM
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.nepaliMode = !root.nepaliMode
                     }
                 }
 
                 Rectangle {
-                    width: 26; height: 28; radius: 13
-                    color: prevM.containsMouse ? Theme.hover : Theme.chipSurface
+                    width: 28; height: 28; radius: 14
+                    color: prevM.pressed ? Theme.pressed : prevM.containsMouse ? Theme.hover : Theme.chipSurface
+                    border.width: 1; border.color: prevM.containsMouse ? Theme.borderStrong : Theme.border
+                    scale: prevM.pressed ? Theme.pressedScale : 1
+                    Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
                     Text { anchors.centerIn: parent; text: "󰅁"; color: Theme.foreground; font.family: Theme.iconFont; font.pixelSize: 14 }
                     MouseArea { id: prevM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.prevMonth() }
                 }
 
                 Rectangle {
-                    width: 26; height: 28; radius: 13
-                    color: todayM.containsMouse ? Theme.hover : Theme.chipSurface
+                    width: 28; height: 28; radius: 14
+                    color: todayM.pressed ? Theme.pressed : todayM.containsMouse ? Theme.hover : Theme.chipSurface
+                    border.width: 1; border.color: todayM.containsMouse ? Theme.borderStrong : Theme.border
+                    scale: todayM.pressed ? Theme.pressedScale : 1
+                    Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
                     Text { anchors.centerIn: parent; text: "󰃭"; color: Theme.accent; font.family: Theme.iconFont; font.pixelSize: 13 }
                     MouseArea { id: todayM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.jumpToday() }
                 }
 
                 Rectangle {
-                    width: 26; height: 28; radius: 13
-                    color: nextM.containsMouse ? Theme.hover : Theme.chipSurface
+                    width: 28; height: 28; radius: 14
+                    color: nextM.pressed ? Theme.pressed : nextM.containsMouse ? Theme.hover : Theme.chipSurface
+                    border.width: 1; border.color: nextM.containsMouse ? Theme.borderStrong : Theme.border
+                    scale: nextM.pressed ? Theme.pressedScale : 1
+                    Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
                     Text { anchors.centerIn: parent; text: "󰅂"; color: Theme.foreground; font.family: Theme.iconFont; font.pixelSize: 14 }
                     MouseArea { id: nextM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.nextMonth() }
                 }
@@ -452,15 +482,20 @@ FocusScope {
             }
         }
 
-        // Clipped 6x7 Dual Calendar Grid with smooth horizontal slide animation!
-        Item {
+        // Clipped 6x7 Dual Calendar Grid inside a sleek frosted card!
+        Rectangle {
             width: parent.width
-            height: 6 * 46 + 5 * 4
+            height: 6 * 46 + 5 * 4 + 12
+            radius: 14
+            color: Qt.alpha(Theme.foreground, 0.04)
+            border.width: 1
+            border.color: Theme.border
             clip: true
 
             Grid {
-                x: root.monthSlideX
-                width: parent.width
+                x: 6 + root.monthSlideX
+                y: 6
+                width: parent.width - 12
                 opacity: root.monthOpacity
                 columns: 7
                 rowSpacing: 4
@@ -477,14 +512,17 @@ FocusScope {
                         Rectangle {
                             anchors.fill: parent
                             anchors.margins: 2
-                            radius: 10
+                            radius: 11
                             color: modelData.isToday
                                 ? Theme.accent
                                 : cellMouse.containsMouse
                                     ? Theme.hover
-                                    : Theme.transparent
+                                    : (modelData.isSaturday && modelData.inMonth)
+                                        ? Qt.alpha(Theme.critical, 0.06)
+                                        : Theme.transparent
                             border.width: modelData.isToday ? 0 : (cellMouse.containsMouse ? 1 : 0)
-                            border.color: Theme.border
+                            border.color: Theme.borderStrong
+                            Behavior on color { ColorAnimation { duration: 110 } }
 
                             Column {
                                 anchors.centerIn: parent

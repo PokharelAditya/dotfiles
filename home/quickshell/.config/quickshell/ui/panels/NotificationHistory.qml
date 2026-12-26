@@ -40,10 +40,26 @@ FocusScope {
     }
     Keys.onReleased: event => clearButton.releaseKey(event)
 
+    // Seamless top-edge accent wash (clipped cleanly by Island)
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: 84
+        opacity: 0.13
+        z: 0
+        gradient: Gradient {
+            orientation: Gradient.Vertical
+            GradientStop { position: 0.0; color: Notifications.dnd ? Theme.secondary : Theme.accent }
+            GradientStop { position: 1.0; color: Theme.transparent }
+        }
+    }
+
     Column {
         anchors.fill: parent
         anchors.margins: 14
         spacing: 10
+        z: 1
 
         // Header
         Item {
@@ -188,7 +204,7 @@ FocusScope {
                 boundsBehavior: Flickable.StopAtBounds
                 model: Notifications.history
 
-                delegate: Rectangle {
+                delegate: ClippingRectangle {
                     id: card
                     required property var modelData
                     readonly property bool isCritical: modelData.urgency === NotificationUrgency.Critical
@@ -196,12 +212,27 @@ FocusScope {
                     width: listView.width
                     height: Math.max(66, cardCol.implicitHeight + 20)
                     radius: 14
-                    color: Theme.chipSurface
+                    color: cardMouse.containsMouse ? Theme.hover : Theme.chipSurface
                     border.width: 1
-                    border.color: isCritical ? Theme.dangerBorder : Theme.border
+                    border.color: isCritical ? Theme.dangerBorder : cardMouse.containsMouse ? Theme.borderStrong : Theme.border
+                    contentUnderBorder: false
+
+                    Behavior on color { ColorAnimation { duration: 120 } }
+                    Behavior on border.color { ColorAnimation { duration: 120 } }
+
+                    // Subtle left urgency/accent indicator bar
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        width: 3
+                        color: card.isCritical ? Theme.critical : Qt.alpha(Theme.accent, 0.55)
+                    }
 
                     MouseArea {
+                        id: cardMouse
                         anchors.fill: parent
+                        hoverEnabled: true
                         acceptedButtons: Qt.RightButton
                         onClicked: Notifications.dismiss(card.modelData.uid)
                     }

@@ -96,6 +96,15 @@ PanelWindow {
         Rectangle {
             anchors.fill: parent
             radius: parent.radius
+            gradient: Gradient {
+                GradientStop { position: 0; color: Qt.alpha(Theme.foreground, 0.055) }
+                GradientStop { position: 0.7; color: Qt.alpha(Theme.foreground, 0) }
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
             color: pillMouse.pressed ? Theme.pressed : pillMouse.containsMouse ? Theme.hover : Theme.transparent
 
             Behavior on color {
@@ -124,13 +133,13 @@ PanelWindow {
             anchors.centerIn: parent
             spacing: 8
 
-            // CPU Stats: full = <> <usage%> <> <temp°C>, compact = <> <temp°C>
+            // CPU Stats: full = <󰘚> <usage%> <󰔏> <temp°C>, compact = <󰘚> <temp°C>
             Row {
                 spacing: 4
                 anchors.verticalCenter: parent.verticalCenter
 
                 Text {
-                    text: ""
+                    text: "󰘚"
                     color: PerfService.cpuTemp >= 85 ? Theme.critical : Theme.accent
                     font.family: Theme.iconFont
                     font.pixelSize: Settings.iconSize - 1
@@ -149,10 +158,10 @@ PanelWindow {
 
                 Text {
                     visible: root.detailLevel >= 1
-                    text: ""
+                    text: "󰔏"
                     color: PerfService.cpuTemp >= 85 ? Theme.critical : PerfService.cpuTemp >= 70 ? Theme.warning : Theme.subtle
                     font.family: Theme.iconFont
-                    font.pixelSize: Settings.smallFontSize + 1
+                    font.pixelSize: Settings.smallFontSize + 2
                     anchors.verticalCenter: parent.verticalCenter
                 }
 
@@ -201,10 +210,10 @@ PanelWindow {
 
                 Text {
                     visible: root.detailLevel >= 1
-                    text: ""
+                    text: "󰔏"
                     color: PerfService.gpuTemp >= 82 ? Theme.critical : PerfService.gpuTemp >= 70 ? Theme.warning : Theme.subtle
                     font.family: Theme.iconFont
-                    font.pixelSize: Settings.smallFontSize + 1
+                    font.pixelSize: Settings.smallFontSize + 2
                     anchors.verticalCenter: parent.verticalCenter
                 }
 

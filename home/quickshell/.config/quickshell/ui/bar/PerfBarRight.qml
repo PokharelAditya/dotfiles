@@ -108,6 +108,15 @@ PanelWindow {
         Rectangle {
             anchors.fill: parent
             radius: parent.radius
+            gradient: Gradient {
+                GradientStop { position: 0; color: Qt.alpha(Theme.foreground, 0.055) }
+                GradientStop { position: 0.7; color: Qt.alpha(Theme.foreground, 0) }
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
             color: pillMouse.pressed ? Theme.pressed : pillMouse.containsMouse ? Theme.hover : Theme.transparent
 
             Behavior on color {

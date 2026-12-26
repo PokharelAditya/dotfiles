@@ -333,7 +333,7 @@ PanelWindow {
         if (activeMode === "media") return mediaLoader.item ? mediaLoader.item.desiredHeight : Settings.mediaHeight;
         if (activeMode === "calendar") return Settings.calendarHeight;
         if (activeMode === "weather") return weatherLoader.item ? weatherLoader.item.desiredHeight : Settings.weatherHeight;
-        if (activeMode === "timer") return Settings.timerHeight;
+        if (activeMode === "timer") return timerLoader.item ? timerLoader.item.desiredHeight : Settings.timerHeight;
         if (activeMode === "perf") return Settings.perfPanelHeight;
         if (activeMode === "controls") return controlsLoader.item ? controlsLoader.item.desiredHeight : Settings.controlCenterHeight;
         return pillHeight;
@@ -449,7 +449,7 @@ PanelWindow {
         onPressed: ShellState.closeOverlay()
     }
 
-    Rectangle {
+    ClippingRectangle {
         id: island
         x: root.modeMorphing ? root.fromX + (root.targetX - root.fromX) * root.morphProgress : root.targetX
         y: root.barSlideIn ? Settings.topMargin : -(root.pillHeight + 18)
@@ -463,7 +463,7 @@ PanelWindow {
         border.color: root.effectiveFocusProgress > 0.05 && root.isPillBar
             ? Qt.alpha(root.focusAccentColor, 0.22 + 0.34 * root.effectiveFocusProgress)
             : root.isPillBar ? Theme.border : Theme.borderStrong
-        clip: true
+        contentUnderBorder: false
 
         Behavior on y {
             NumberAnimation { duration: 320; easing.type: Easing.OutQuart }
@@ -478,20 +478,39 @@ PanelWindow {
             ColorAnimation { duration: 220 }
         }
 
-        // A soft reflection at the upper edge, without an extra blur pass.
+        // A soft frosted-glass reflection at the upper edge, without an extra blur pass.
         Rectangle {
             anchors.fill: parent
-            radius: parent.radius
+            radius: island.radius
             gradient: Gradient {
-                GradientStop { position: 0; color: Qt.alpha(Theme.foreground, 0.055) }
-                GradientStop { position: 0.7; color: Qt.alpha(Theme.foreground, 0) }
+                GradientStop { position: 0; color: Qt.alpha(Theme.foreground, 0.065) }
+                GradientStop { position: 0.45; color: Qt.alpha(Theme.foreground, 0.015) }
+                GradientStop { position: 0.78; color: Qt.alpha(Theme.foreground, 0) }
+            }
+        }
+
+        // Crisp 1px top specular glass rim (fades softly toward corners)
+        Rectangle {
+            visible: root.isMain
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.max(0, island.width - island.radius * 2)
+            height: 1
+            z: 20
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: Theme.transparent }
+                GradientStop { position: 0.25; color: Qt.alpha(Theme.foreground, 0.14) }
+                GradientStop { position: 0.5; color: Qt.alpha(Theme.foreground, 0.22) }
+                GradientStop { position: 0.75; color: Qt.alpha(Theme.foreground, 0.14) }
+                GradientStop { position: 1.0; color: Theme.transparent }
             }
         }
 
         // Subtle aesthetic inner tint glow during pill focus
         Rectangle {
             anchors.fill: parent
-            radius: parent.radius
+            radius: island.radius
             color: root.focusAccentColor
             opacity: root.isPillBar ? (root.effectiveFocusProgress * 0.08) : 0
             visible: opacity > 0.002
@@ -1206,7 +1225,7 @@ PanelWindow {
             id: timerLoader
             anchors.horizontalCenter: parent.horizontalCenter
             width: Math.min(root.barMaxWidth, Settings.timerWidth)
-            height: Settings.timerHeight
+            height: item ? item.desiredHeight : Settings.timerHeight
             enabled: root.activeMode === "timer"
             active: root.activeMode === "timer" || (root.modeMorphing && root.lastModalMode === "timer")
             opacity: root.activeMode === "timer" ? 1 : 0

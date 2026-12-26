@@ -19,10 +19,26 @@ FocusScope {
     readonly property string selectedOutput: CaptureService.panelOutput(isRecord)
     readonly property bool micMuted: StateStore.recordAudioInput && Desktop.micMuted
 
+    // Seamless top-edge mode wash (accent for screenshot, recording red for record)
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: 92
+        opacity: 0.14
+        z: 0
+        gradient: Gradient {
+            orientation: Gradient.Vertical
+            GradientStop { position: 0.0; color: root.isRecord ? Theme.recording : Theme.accent }
+            GradientStop { position: 1.0; color: Theme.transparent }
+        }
+    }
+
     Column {
         anchors.fill: parent
         anchors.margins: 14
         spacing: 12
+        z: 1
 
         // Header + Tab Switcher (Screenshot | Record)
         Item {
@@ -219,7 +235,7 @@ FocusScope {
                         color: cardMouse.pressed ? Theme.pressed : cardMouse.containsMouse ? Theme.hover : Theme.chipSurface
                         border.width: 1
                         border.color: cardMouse.containsMouse ? Theme.borderStrong : Theme.border
-                        scale: cardMouse.pressed ? Theme.pressedScale : 1
+                        scale: cardMouse.pressed ? Theme.pressedScale : cardMouse.containsMouse ? 1.02 : 1
 
                         Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
                         Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
@@ -229,12 +245,23 @@ FocusScope {
                             anchors.centerIn: parent
                             spacing: 6
 
-                            Text {
+                            Rectangle {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: modelData.icon
-                                color: Theme.accent
-                                font.family: Theme.iconFont
-                                font.pixelSize: 28
+                                width: 42
+                                height: 42
+                                radius: 13
+                                color: Qt.alpha(Theme.accent, cardMouse.containsMouse ? 0.22 : 0.12)
+                                Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.icon
+                                    color: Theme.accent
+                                    font.family: Theme.iconFont
+                                    font.pixelSize: 22
+                                    scale: cardMouse.containsMouse ? 1.08 : 1.0
+                                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+                                }
                             }
 
                             Text {
@@ -404,10 +431,10 @@ FocusScope {
                         width: (parent.width - 10) / 2
                         height: 112
                         radius: 16
-                        color: recCardMouse.pressed ? Theme.pressed : recCardMouse.containsMouse ? Theme.hover : Theme.chipSurface
+                        color: recCardMouse.pressed ? Theme.pressed : recCardMouse.containsMouse ? Theme.dangerSurface : Theme.chipSurface
                         border.width: 1
-                        border.color: recCardMouse.containsMouse ? Theme.borderStrong : Theme.border
-                        scale: recCardMouse.pressed ? Theme.pressedScale : 1
+                        border.color: recCardMouse.containsMouse ? Theme.dangerBorder : Theme.border
+                        scale: recCardMouse.pressed ? Theme.pressedScale : recCardMouse.containsMouse ? 1.02 : 1
 
                         Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
                         Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
@@ -417,12 +444,23 @@ FocusScope {
                             anchors.centerIn: parent
                             spacing: 6
 
-                            Text {
+                            Rectangle {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: modelData.icon
-                                color: Theme.recording
-                                font.family: Theme.iconFont
-                                font.pixelSize: 28
+                                width: 42
+                                height: 42
+                                radius: 13
+                                color: Qt.alpha(Theme.recording, recCardMouse.containsMouse ? 0.24 : 0.13)
+                                Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.icon
+                                    color: Theme.recording
+                                    font.family: Theme.iconFont
+                                    font.pixelSize: 22
+                                    scale: recCardMouse.containsMouse ? 1.08 : 1.0
+                                    Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
+                                }
                             }
 
                             Text {

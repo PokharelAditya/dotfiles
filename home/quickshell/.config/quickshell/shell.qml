@@ -365,6 +365,8 @@ ShellRoot {
                 timerRemaining: ScreenTimeService.timerRemainingSec,
                 batteryPercent: Desktop.batteryPresent ? Desktop.batteryPercent : null,
                 batteryState: Desktop.pluggedFull ? "ac" : Desktop.charging ? "charging" : "discharging",
+                batteryDischarging: Desktop.discharging,
+                batteryBarText: Desktop.discharging ? (Desktop.batteryPercent + "%") : "",
                 batteryAcOnline: Desktop._sysAcOnline,
                 batteryRawStatus: Desktop._sysBatStatus,
                 batteryIcon: Desktop.batteryIcon,

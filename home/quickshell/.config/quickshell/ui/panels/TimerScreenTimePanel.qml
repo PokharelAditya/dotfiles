@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell.Widgets
 import "../.."
 import "../widgets"
 
@@ -17,6 +18,17 @@ FocusScope {
     }
     readonly property real rangeTotal: timeRange === "month" ? ScreenTimeService.monthlyTotalSec
         : timeRange === "week" ? ScreenTimeService.weeklyTotalSec : ScreenTimeService.todayTotalSec
+    readonly property real desiredHeight: {
+        if (isScreenTime)
+            return Settings.timerHeight;
+        if (stopwatchMode) {
+            const laps = ScreenTimeService.stopwatchLaps.length;
+            if (laps === 0)
+                return 250;
+            return Math.min(Settings.timerHeight, 256 + Math.min(6, laps) * 32);
+        }
+        return 320;
+    }
 
     Component.onCompleted: forceActiveFocus()
     Keys.onPressed: event => {
@@ -37,10 +49,26 @@ FocusScope {
         onTriggered: ScreenTimeService.nowMs = Date.now()
     }
 
+    // Seamless top-edge accent wash (clipped cleanly by Island)
+    Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        height: 92
+        opacity: 0.13
+        z: 0
+        gradient: Gradient {
+            orientation: Gradient.Vertical
+            GradientStop { position: 0.0; color: root.isScreenTime ? Theme.tertiary : Theme.accent }
+            GradientStop { position: 1.0; color: Theme.transparent }
+        }
+    }
+
     Column {
         anchors.fill: parent
         anchors.margins: 14
         spacing: 12
+        z: 1
 
         // Top Header + Main Tabs (Timer & Stopwatch | Screen Time)
         Item {
@@ -66,7 +94,9 @@ FocusScope {
                         radius: 14
                         color: active ? Theme.chipActive : tMouse.containsMouse ? Theme.hover : Theme.chipSurface
                         border.width: 1
-                        border.color: active ? Theme.borderStrong : Theme.transparent
+                        border.color: active ? Theme.borderStrong : tMouse.containsMouse ? Theme.border : Theme.transparent
+
+                        Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
 
                         Row {
                             id: tRow
@@ -87,31 +117,46 @@ FocusScope {
                 }
             }
 
-            // Reset button on Screen Time tab
-            Rectangle {
-                visible: root.isScreenTime
+            Row {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                width: rstTxt.implicitWidth + 14
-                height: 26
-                radius: 13
-                color: rstMouse.containsMouse ? Theme.dangerSurface : Theme.chipSurface
+                spacing: 6
 
-                Text {
-                    id: rstTxt
-                    anchors.centerIn: parent
-                    text: "Reset Today"
-                    color: rstMouse.containsMouse ? Theme.critical : Theme.muted
-                    font.family: Theme.fontFamily
-                    font.pixelSize: 11
+                // Reset button on Screen Time tab
+                Rectangle {
+                    visible: root.isScreenTime
+                    width: rstTxt.implicitWidth + 14
+                    height: 26
+                    radius: 13
+                    color: rstMouse.containsMouse ? Theme.dangerSurface : Theme.chipSurface
+                    border.width: 1
+                    border.color: rstMouse.containsMouse ? Theme.dangerBorder : Theme.border
+
+                    Text {
+                        id: rstTxt
+                        anchors.centerIn: parent
+                        text: "Reset Today"
+                        color: rstMouse.containsMouse ? Theme.critical : Theme.muted
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 11
+                        font.weight: Font.Medium
+                    }
+
+                    MouseArea {
+                        id: rstMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ScreenTimeService.clearToday()
+                    }
                 }
 
-                MouseArea {
-                    id: rstMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: ScreenTimeService.clearToday()
+                // Close button
+                Rectangle {
+                    width: 26; height: 26; radius: 13
+                    color: timerCloseM.pressed ? Theme.pressed : timerCloseM.containsMouse ? Theme.hover : Theme.chipSurface
+                    Text { anchors.centerIn: parent; text: "󰅖"; color: Theme.muted; font.family: Theme.iconFont; font.pixelSize: 13 }
+                    MouseArea { id: timerCloseM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ShellState.closeOverlay() }
                 }
             }
         }
@@ -169,23 +214,27 @@ FocusScope {
                 width: parent.width
                 spacing: 14
 
-                Rectangle {
+                ClippingRectangle {
                     width: parent.width
-                    height: 118
+                    height: 116
                     radius: 18
                     color: Theme.chipSurface
                     border.width: 1
                     border.color: ScreenTimeService.timerRunning ? Theme.borderStrong : Theme.border
-                    clip: true
+                    contentUnderBorder: false
 
-                    // Animated accent progress wash under the countdown
+                    // Animated accent progress wash clipped pixel-perfectly to card corners
                     Rectangle {
                         anchors.left: parent.left
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
                         width: parent.width * (ScreenTimeService.timerTotalSec > 0 ? ScreenTimeService.timerRemainingSec / ScreenTimeService.timerTotalSec : 0)
-                        color: Theme.accent
-                        opacity: ScreenTimeService.timerRunning ? 0.14 : 0.06
+                        opacity: ScreenTimeService.timerRunning ? 0.16 : 0.08
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0.0; color: Qt.alpha(Theme.accent, 0.55) }
+                            GradientStop { position: 1.0; color: Theme.accent }
+                        }
                         Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
                         Behavior on opacity { NumberAnimation { duration: 220 } }
                     }
@@ -199,24 +248,29 @@ FocusScope {
                             text: ScreenTimeService.timerText
                             color: ScreenTimeService.timerRunning ? Theme.accent : Theme.foreground
                             font.family: Theme.fontFamily
-                            font.pixelSize: 46
+                            font.pixelSize: 48
                             font.weight: Font.Light
                             font.letterSpacing: 1.5
                         }
 
                         // Progress bar
-                        Rectangle {
+                        ClippingRectangle {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: 240
+                            width: 248
                             height: 5
                             radius: 2.5
                             color: Theme.sliderTrack
+                            contentUnderBorder: false
 
                             Rectangle {
                                 width: parent.width * (ScreenTimeService.timerTotalSec > 0 ? ScreenTimeService.timerRemainingSec / ScreenTimeService.timerTotalSec : 0)
                                 height: parent.height
                                 radius: 2.5
-                                color: Theme.accent
+                                gradient: Gradient {
+                                    orientation: Gradient.Horizontal
+                                    GradientStop { position: 0.0; color: Qt.alpha(Theme.accent, 0.6) }
+                                    GradientStop { position: 1.0; color: Theme.accent }
+                                }
                                 Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
                             }
                         }
@@ -241,21 +295,25 @@ FocusScope {
 
                         Rectangle {
                             required property var modelData
+                            readonly property bool selected: modelData.sec > 0 && ScreenTimeService.timerTotalSec === modelData.sec
                             width: pTxt.implicitWidth + 16
                             height: 28
                             radius: 14
-                            color: pMouse.containsMouse ? Theme.hover : Theme.chipSurface
+                            color: selected ? Theme.chipActive : pMouse.containsMouse ? Theme.hover : Theme.chipSurface
                             border.width: 1
-                            border.color: Theme.border
+                            border.color: selected ? Theme.borderStrong : pMouse.containsMouse ? Theme.borderStrong : Theme.border
+                            scale: pMouse.pressed ? Theme.pressedScale : 1
+                            Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                            Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
 
                             Text {
                                 id: pTxt
                                 anchors.centerIn: parent
                                 text: modelData.label
-                                color: Theme.foreground
+                                color: selected ? Theme.accent : Theme.foreground
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 12
-                                font.weight: Font.Medium
+                                font.weight: selected ? Font.Bold : Font.Medium
                             }
 
                             MouseArea {
@@ -279,48 +337,66 @@ FocusScope {
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: 12
 
-                        Rectangle {
-                            id: startTimerBtn
-                            width: 132
-                            height: 38
-                            radius: 19
-                            color: Theme.accent
-                            scale: startTM.pressed ? Theme.pressedScale : startTM.containsMouse ? 1.03 : 1
-                            Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                    Rectangle {
+                        id: startTimerBtn
+                        width: 144
+                        height: 38
+                        radius: 19
+                        color: Theme.accent
+                        scale: startTM.pressed ? Theme.pressedScale : startTM.containsMouse ? 1.03 : 1
+                        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 6
                             Text {
-                                anchors.centerIn: parent
+                                text: ScreenTimeService.timerRunning ? "󰏤" : "󰐊"
+                                color: Theme.accentText
+                                font.family: Theme.iconFont
+                                font.pixelSize: 15
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Text {
                                 text: ScreenTimeService.timerRunning ? "Pause" : "Start Timer"
                                 color: Theme.accentText
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 13
                                 font.weight: Font.Bold
-                            }
-
-                            MouseArea {
-                                id: startTM
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: ScreenTimeService.toggleTimer()
+                                anchors.verticalCenter: parent.verticalCenter
                             }
                         }
 
+                        MouseArea {
+                            id: startTM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ScreenTimeService.toggleTimer()
+                        }
+                    }
+
                     Rectangle {
-                        width: 96
+                        width: 100
                         height: 38
                         radius: 19
-                        color: resetTM.containsMouse ? Theme.hover : Theme.chipSurface
+                        color: resetTM.pressed ? Theme.pressed : resetTM.containsMouse ? Theme.hover : Theme.chipSurface
                         border.width: 1
-                        border.color: Theme.border
+                        border.color: resetTM.containsMouse ? Theme.borderStrong : Theme.border
+                        scale: resetTM.pressed ? Theme.pressedScale : 1
+                        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
-                        Text {
+                        Row {
                             anchors.centerIn: parent
-                            text: "Reset"
-                            color: Theme.foreground
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 13
-                            font.weight: Font.Medium
+                            spacing: 5
+                            Text { text: "󰑐"; color: Theme.muted; font.family: Theme.iconFont; font.pixelSize: 14; anchors.verticalCenter: parent.verticalCenter }
+                            Text {
+                                text: "Reset"
+                                color: Theme.foreground
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 13
+                                font.weight: Font.Medium
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
                         }
 
                         MouseArea {
@@ -339,31 +415,26 @@ FocusScope {
                 visible: root.stopwatchMode
                 width: parent.width
                 height: parent.height - 40
-                spacing: 10
+                spacing: 12
 
-                Rectangle {
+                ClippingRectangle {
                     width: parent.width
                     height: 92
                     radius: 18
                     color: Theme.chipSurface
                     border.width: 1
                     border.color: ScreenTimeService.stopwatchRunning ? Theme.borderStrong : Theme.border
-                    clip: true
+                    contentUnderBorder: false
 
-                    // Subtle breathing accent pulse while stopwatch runs
+                    // Subtle top accent wash while stopwatch runs (clean rounded clipping!)
                     Rectangle {
-                        anchors.centerIn: parent
-                        width: 260
-                        height: 92
-                        radius: 46
-                        color: Theme.accent
-                        opacity: ScreenTimeService.stopwatchRunning ? 0.11 : 0
+                        anchors.fill: parent
+                        opacity: ScreenTimeService.stopwatchRunning ? 0.14 : 0
                         Behavior on opacity { NumberAnimation { duration: 260 } }
-                        SequentialAnimation on scale {
-                            running: root.visible && root.stopwatchMode && !root.isScreenTime && ScreenTimeService.stopwatchRunning
-                            loops: Animation.Infinite
-                            NumberAnimation { to: 1.08; duration: 900; easing.type: Easing.InOutSine }
-                            NumberAnimation { to: 0.95; duration: 900; easing.type: Easing.InOutSine }
+                        gradient: Gradient {
+                            orientation: Gradient.Vertical
+                            GradientStop { position: 0.0; color: Theme.accent }
+                            GradientStop { position: 1.0; color: Theme.transparent }
                         }
                     }
 
@@ -383,32 +454,44 @@ FocusScope {
                     spacing: 10
 
                     Rectangle {
-                        width: 112; height: 36; radius: 18
+                        width: 118; height: 36; radius: 18
                         color: Theme.accent
                         scale: swStartM.pressed ? Theme.pressedScale : swStartM.containsMouse ? 1.03 : 1
                         Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                        Text { anchors.centerIn: parent; text: ScreenTimeService.stopwatchRunning ? "Pause" : "Start"; color: Theme.accentText; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.Bold }
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Text { text: ScreenTimeService.stopwatchRunning ? "󰏤" : "󰐊"; color: Theme.accentText; font.family: Theme.iconFont; font.pixelSize: 14; anchors.verticalCenter: parent.verticalCenter }
+                            Text { text: ScreenTimeService.stopwatchRunning ? "Pause" : "Start"; color: Theme.accentText; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter }
+                        }
                         MouseArea { id: swStartM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ScreenTimeService.toggleStopwatch() }
                     }
 
                     Rectangle {
                         width: 84; height: 36; radius: 18
-                        color: Theme.chipSurface; border.width: 1; border.color: Theme.border
-                        Text { anchors.centerIn: parent; text: "Lap"; color: Theme.foreground; font.family: Theme.fontFamily; font.pixelSize: 13 }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ScreenTimeService.lapStopwatch() }
+                        color: swLapM.pressed ? Theme.pressed : swLapM.containsMouse ? Theme.hover : Theme.chipSurface
+                        border.width: 1; border.color: swLapM.containsMouse ? Theme.borderStrong : Theme.border
+                        scale: swLapM.pressed ? Theme.pressedScale : 1
+                        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                        Text { anchors.centerIn: parent; text: "Lap"; color: Theme.foreground; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.Medium }
+                        MouseArea { id: swLapM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ScreenTimeService.lapStopwatch() }
                     }
 
                     Rectangle {
                         width: 84; height: 36; radius: 18
-                        color: Theme.chipSurface; border.width: 1; border.color: Theme.border
-                        Text { anchors.centerIn: parent; text: "Reset"; color: Theme.muted; font.family: Theme.fontFamily; font.pixelSize: 13 }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ScreenTimeService.resetStopwatch() }
+                        color: swRstM.pressed ? Theme.pressed : swRstM.containsMouse ? Theme.hover : Theme.chipSurface
+                        border.width: 1; border.color: swRstM.containsMouse ? Theme.borderStrong : Theme.border
+                        scale: swRstM.pressed ? Theme.pressedScale : 1
+                        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                        Text { anchors.centerIn: parent; text: "Reset"; color: Theme.muted; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.Medium }
+                        MouseArea { id: swRstM; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: ScreenTimeService.resetStopwatch() }
                     }
                 }
 
                 ListView {
+                    visible: ScreenTimeService.stopwatchLaps.length > 0
                     width: parent.width
-                    height: Math.max(80, parent.height - 150)
+                    height: Math.max(36, parent.height - 152)
                     clip: true
                     spacing: 4
                     model: ScreenTimeService.stopwatchLaps
@@ -541,10 +624,15 @@ FocusScope {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 anchors.bottom: dayLbl.top
                                 anchors.bottomMargin: 4
-                                width: 16
-                                height: Math.max(4, Math.round((modelData.seconds / parent.parent.parent.maxDaySec) * 38))
-                                radius: 4
-                                color: index === 6 ? Theme.accent : Qt.alpha(Theme.accent, 0.45)
+                                width: 18
+                                height: Math.max(5, Math.round((modelData.seconds / parent.parent.parent.maxDaySec) * 38))
+                                radius: 5
+                                gradient: Gradient {
+                                    orientation: Gradient.Vertical
+                                    GradientStop { position: 0.0; color: index === 6 ? Theme.accent : Qt.alpha(Theme.accent, 0.58) }
+                                    GradientStop { position: 1.0; color: index === 6 ? Qt.alpha(Theme.accent, 0.55) : Qt.alpha(Theme.accent, 0.22) }
+                                }
+                                Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
                             }
 
                             Text {
@@ -566,11 +654,33 @@ FocusScope {
                 spacing: 6
                 Repeater {
                     model: ["today", "week", "month"]
-                    BarButton {
+                    Rectangle {
                         required property string modelData
-                        text: modelData === "today" ? "Today" : modelData === "week" ? "7 days" : "30 days"
-                        foreground: root.timeRange === modelData ? Theme.accent : Theme.muted
-                        onClicked: root.timeRange = modelData
+                        readonly property bool active: root.timeRange === modelData
+                        width: rngTxt.implicitWidth + 18
+                        height: 26
+                        radius: 13
+                        color: active ? Theme.chipActive : rngM.containsMouse ? Theme.hover : Theme.chipSurface
+                        border.width: 1
+                        border.color: active ? Theme.borderStrong : Theme.border
+
+                        Text {
+                            id: rngTxt
+                            anchors.centerIn: parent
+                            text: modelData === "today" ? "Today" : modelData === "week" ? "7 days" : "30 days"
+                            color: active ? Theme.accent : Theme.muted
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 11
+                            font.weight: active ? Font.DemiBold : Font.Medium
+                        }
+
+                        MouseArea {
+                            id: rngM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.timeRange = modelData
+                        }
                     }
                 }
             }
@@ -637,17 +747,22 @@ FocusScope {
                                 }
                             }
 
-                            Rectangle {
+                            ClippingRectangle {
                                 width: parent.width
                                 height: 4
                                 radius: 2
                                 color: Theme.sliderTrack
+                                contentUnderBorder: false
 
                                 Rectangle {
-                                    width: parent.width * appRow.pct
+                                    width: Math.max(appRow.pct > 0 ? 4 : 0, parent.width * appRow.pct)
                                     height: parent.height
                                     radius: 2
-                                    color: Theme.accent
+                                    gradient: Gradient {
+                                        orientation: Gradient.Horizontal
+                                        GradientStop { position: 0.0; color: Qt.alpha(Theme.accent, 0.55) }
+                                        GradientStop { position: 1.0; color: Theme.accent }
+                                    }
                                 }
                             }
                         }

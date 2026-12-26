@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import Quickshell.Widgets
 import "../.."
 
 // Expanded Control Center Panel:
@@ -30,7 +31,8 @@ FocusScope {
             label: "Capture",
             sub: CaptureService.recording ? ("Rec " + CaptureService.recordElapsedText) : "Shot & Rec",
             active: CaptureService.recording,
-            danger: CaptureService.recording
+            danger: CaptureService.recording,
+            tone: CaptureService.recording ? Theme.recording : Theme.accent
         },
         {
             id: "clipboard",
@@ -38,7 +40,8 @@ FocusScope {
             label: "Clipboard",
             sub: "History & Emoji",
             active: false,
-            danger: false
+            danger: false,
+            tone: Theme.tertiary
         },
         {
             id: "calculator",
@@ -46,7 +49,8 @@ FocusScope {
             label: "Calculator",
             sub: StateStore.calcLastAnswer !== "0" ? ("= " + StateStore.calcLastAnswer) : "Quick math",
             active: false,
-            danger: false
+            danger: false,
+            tone: Theme.secondary
         },
         {
             id: "timer",
@@ -54,15 +58,17 @@ FocusScope {
             label: "Timer",
             sub: ScreenTimeService.timerRunning ? ScreenTimeService.timerText : "Screen time",
             active: ScreenTimeService.timerRunning,
-            danger: false
+            danger: false,
+            tone: Theme.warning
         },
         {
             id: "notifications",
-            icon: Notifications.dnd ? "󰂛" : "󰂚",
+            icon: "󰂚",
             label: "Notifications",
             sub: Notifications.unreadCount > 0 ? (Notifications.unreadCount + " unread") : "All read",
             active: Notifications.unreadCount > 0,
-            danger: false
+            danger: false,
+            tone: Theme.accent
         },
         {
             id: "launcher",
@@ -70,7 +76,8 @@ FocusScope {
             label: "Launcher",
             sub: "Apps & Windows",
             active: false,
-            danger: false
+            danger: false,
+            tone: Theme.tertiary
         },
         {
             id: "perf",
@@ -78,15 +85,17 @@ FocusScope {
             label: "Performance",
             sub: PerfService.active ? (PerfService.cpuUsage + "% · " + PerfService.cpuTemp + "°C") : "Telemetry",
             active: false,
-            danger: false
+            danger: false,
+            tone: Theme.warning
         },
         {
             id: "dnd",
-            icon: Notifications.dnd ? "󰂛" : "󰂚",
+            icon: Notifications.dnd ? "󰂛" : "󰖔",
             label: "Do Not Disturb",
             sub: Notifications.dnd ? "Enabled" : "Off",
             active: Notifications.dnd,
-            danger: false
+            danger: false,
+            tone: Theme.secondary
         },
         {
             id: "power",
@@ -94,7 +103,8 @@ FocusScope {
             label: "Power",
             sub: "Lock & Session",
             active: false,
-            danger: true
+            danger: true,
+            tone: Theme.critical
         }
     ]
 
@@ -301,15 +311,15 @@ FocusScope {
             spacing: 8
 
             // 1. Volume Large Horizontal Slider
-            Rectangle {
+            ClippingRectangle {
                 id: volSliderCard
                 width: parent.width
-                height: 42
+                height: 44
                 radius: 14
                 color: Theme.inputSurface
                 border.width: 1
                 border.color: volDragArea.containsMouse || volDragArea.pressed ? Theme.borderStrong : Theme.border
-                clip: true
+                contentUnderBorder: false
 
                 Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
                 readonly property real ratio: Desktop.muted ? 0 : Math.max(0, Math.min(1, Desktop.volume / 100.0))
@@ -335,20 +345,19 @@ FocusScope {
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
                     width: parent.width * volSliderCard.displayRatio
-                    radius: 13
                     gradient: Gradient {
                         orientation: Gradient.Horizontal
-                        GradientStop { position: 0.0; color: Desktop.muted ? Qt.alpha(Theme.subtle, 0.14) : Qt.alpha(Theme.accent, 0.18) }
-                        GradientStop { position: 1.0; color: Desktop.muted ? Qt.alpha(Theme.subtle, 0.22) : Qt.alpha(Theme.accent, 0.36) }
+                        GradientStop { position: 0.0; color: Desktop.muted ? Qt.alpha(Theme.subtle, 0.14) : Qt.alpha(Theme.accent, 0.16) }
+                        GradientStop { position: 1.0; color: Desktop.muted ? Qt.alpha(Theme.subtle, 0.22) : Qt.alpha(Theme.accent, 0.34) }
                     }
 
                     Rectangle {
-                        visible: parent.width > 8 && !Desktop.muted
+                        visible: parent.width > 6 && !Desktop.muted
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        anchors.rightMargin: 5
+                        anchors.rightMargin: 4
                         width: 3
-                        height: 20
+                        height: 22
                         radius: 1.5
                         color: Theme.accent
                     }
@@ -383,12 +392,14 @@ FocusScope {
 
                 Rectangle {
                     anchors.left: parent.left
-                    anchors.leftMargin: 6
+                    anchors.leftMargin: 7
                     anchors.verticalCenter: parent.verticalCenter
                     width: 30
                     height: 30
                     radius: 10
-                    color: muteBtnMouse.containsMouse ? Theme.hover : Theme.transparent
+                    color: muteBtnMouse.containsMouse ? Theme.hover : Qt.alpha(Desktop.muted ? Theme.subtle : Theme.accent, 0.14)
+
+                    Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
 
                     Text {
                         anchors.centerIn: parent
@@ -409,7 +420,7 @@ FocusScope {
 
                 Text {
                     anchors.left: parent.left
-                    anchors.leftMargin: 42
+                    anchors.leftMargin: 45
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Volume"
                     color: Theme.foreground
@@ -432,7 +443,7 @@ FocusScope {
                 Rectangle {
                     id: mixerBtn
                     anchors.right: parent.right
-                    anchors.rightMargin: 6
+                    anchors.rightMargin: 7
                     anchors.verticalCenter: parent.verticalCenter
                     width: 28
                     height: 28
@@ -461,16 +472,16 @@ FocusScope {
             }
 
             // 2. Display Brightness Large Horizontal Slider
-            Rectangle {
+            ClippingRectangle {
                 id: brightSliderCard
                 visible: Desktop.brightnessReady
                 width: parent.width
-                height: 42
+                height: 44
                 radius: 14
                 color: Theme.inputSurface
                 border.width: 1
                 border.color: brightDragArea.containsMouse || brightDragArea.pressed ? Theme.borderStrong : Theme.border
-                clip: true
+                contentUnderBorder: false
 
                 Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
                 readonly property real ratio: Math.max(0, Math.min(1, Desktop.brightness / 100.0))
@@ -496,20 +507,19 @@ FocusScope {
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
                     width: parent.width * brightSliderCard.displayRatio
-                    radius: 13
                     gradient: Gradient {
                         orientation: Gradient.Horizontal
                         GradientStop { position: 0.0; color: Qt.alpha(Theme.warning, 0.14) }
-                        GradientStop { position: 1.0; color: Qt.alpha(Theme.warning, 0.32) }
+                        GradientStop { position: 1.0; color: Qt.alpha(Theme.warning, 0.30) }
                     }
 
                     Rectangle {
-                        visible: parent.width > 8
+                        visible: parent.width > 6
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        anchors.rightMargin: 5
+                        anchors.rightMargin: 4
                         width: 3
-                        height: 20
+                        height: 22
                         radius: 1.5
                         color: Theme.warning
                     }
@@ -540,19 +550,27 @@ FocusScope {
                     }
                 }
 
-                Text {
+                Rectangle {
                     anchors.left: parent.left
-                    anchors.leftMargin: 13
+                    anchors.leftMargin: 7
                     anchors.verticalCenter: parent.verticalCenter
-                    text: Desktop.brightnessIcon
-                    color: Theme.warning
-                    font.family: Theme.iconFont
-                    font.pixelSize: 16
+                    width: 30
+                    height: 30
+                    radius: 10
+                    color: Qt.alpha(Theme.warning, 0.14)
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: Desktop.brightnessIcon
+                        color: Theme.warning
+                        font.family: Theme.iconFont
+                        font.pixelSize: 16
+                    }
                 }
 
                 Text {
                     anchors.left: parent.left
-                    anchors.leftMargin: 42
+                    anchors.leftMargin: 45
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Brightness"
                     color: Theme.foreground
@@ -584,14 +602,15 @@ FocusScope {
             Repeater {
                 model: root.tools
 
-                Rectangle {
+                ClippingRectangle {
                     id: tile
                     required property var modelData
                     readonly property bool hovered: tileMouse.containsMouse
 
                     width: (parent.width - 16) / 3
-                    height: 76
+                    height: 78
                     radius: 14
+                    contentUnderBorder: false
                     color: tileMouse.pressed
                         ? Theme.pressed
                         : modelData.danger && (modelData.active || hovered)
@@ -605,12 +624,28 @@ FocusScope {
                     border.color: modelData.danger && (modelData.active || hovered)
                         ? Theme.dangerBorder
                         : (modelData.active || hovered)
-                            ? Theme.borderStrong
+                            ? Qt.alpha(modelData.tone, 0.45)
                             : Theme.border
                     scale: tileMouse.pressed ? Theme.pressedScale : hovered ? 1.02 : 1.0
 
                     Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
+                    Behavior on border.color { ColorAnimation { duration: Settings.fastAnimationDuration } }
                     Behavior on scale { NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic } }
+
+                    // Subtle top-edge semantic tint on hover/active
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        height: 30
+                        opacity: (tile.modelData.active || tile.hovered) ? 0.16 : 0.0
+                        Behavior on opacity { NumberAnimation { duration: Settings.fastAnimationDuration } }
+                        gradient: Gradient {
+                            orientation: Gradient.Vertical
+                            GradientStop { position: 0.0; color: tile.modelData.tone }
+                            GradientStop { position: 1.0; color: Theme.transparent }
+                        }
+                    }
 
                     // Active micro-dot indicator on live tiles (Recording, Timer, Unread, DND)
                     Rectangle {
@@ -622,7 +657,7 @@ FocusScope {
                         width: 6
                         height: 6
                         radius: 3
-                        color: tile.modelData.danger ? Theme.recording : Theme.accent
+                        color: tile.modelData.danger ? Theme.recording : tile.modelData.tone
                     }
 
                     Column {
@@ -630,31 +665,28 @@ FocusScope {
                         width: parent.width - 14
                         spacing: 4
 
-                        // Centered soft icon badge so all 9 icons share crisp visual weight
+                        // Centered soft icon badge with subtle per-tool semantic tone
                         Rectangle {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            width: 28
-                            height: 28
-                            radius: 9
-                            color: tile.modelData.danger && (tile.modelData.active || tile.hovered)
-                                ? Qt.alpha(Theme.critical, 0.18)
-                                : (tile.modelData.active || tile.hovered)
-                                    ? Qt.alpha(Theme.accent, 0.18)
-                                    : Qt.alpha(Theme.foreground, 0.06)
+                            width: 30
+                            height: 30
+                            radius: 10
+                            color: Qt.alpha(
+                                tile.modelData.tone,
+                                (tile.modelData.active || tile.hovered) ? 0.22 : 0.11
+                            )
 
                             Behavior on color { ColorAnimation { duration: Settings.fastAnimationDuration } }
 
                             Text {
                                 anchors.centerIn: parent
                                 text: tile.modelData.icon
-                                color: tile.modelData.danger && (tile.modelData.active || tile.hovered)
-                                    ? Theme.critical
-                                    : (tile.modelData.active || tile.hovered)
-                                        ? Theme.accent
-                                        : Theme.foreground
+                                color: (tile.modelData.active || tile.hovered || tile.modelData.danger)
+                                    ? tile.modelData.tone
+                                    : Qt.tint(Theme.foreground, Qt.alpha(tile.modelData.tone, 0.35))
                                 font.family: Theme.iconFont
                                 font.pixelSize: 16
-                                scale: tile.hovered ? 1.08 : 1.0
+                                scale: tile.hovered ? 1.10 : 1.0
                                 Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutBack } }
                             }
                         }

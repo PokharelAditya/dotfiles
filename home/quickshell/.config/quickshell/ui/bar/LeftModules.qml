@@ -19,7 +19,16 @@ Row {
     BarButton {
         id: weatherBtn
         icon: WeatherService.currentIcon
-        iconColor: Theme.muted
+        iconColor: {
+            if (!WeatherService.ready)
+                return Theme.muted;
+            const code = WeatherService.weatherCode ?? 0;
+            if (code === 0 || code === 1)
+                return WeatherService.isDay ? Theme.warning : Theme.tertiary;
+            if (code >= 51)
+                return Theme.tertiary;
+            return Theme.muted;
+        }
         horizontalPadding: 6
         tooltip: WeatherService.ready
             ? (WeatherService.locationName + "\n" + Math.round(WeatherService.temperature) + "°C · " + WeatherService.conditionText)
@@ -47,9 +56,13 @@ Row {
         implicitHeight: root.height
         radius: height / 2
         color: clockMouse.pressed ? Theme.pressed : clockMouse.containsMouse ? Theme.hover : Theme.transparent
+        scale: clockMouse.pressed ? Theme.pressedScale : 1
 
         Behavior on color {
             ColorAnimation { duration: Settings.fastAnimationDuration }
+        }
+        Behavior on scale {
+            NumberAnimation { duration: Settings.fastAnimationDuration; easing.type: Easing.OutCubic }
         }
 
         Row {

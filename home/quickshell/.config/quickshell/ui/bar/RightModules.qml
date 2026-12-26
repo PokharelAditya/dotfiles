@@ -226,19 +226,24 @@ Row {
     }
 
     // 4. Battery (Left-click opens Control Center, Right-click opens Power Menu!)
-    // - AC & 100%: Plug icon  (no %)
-    // - AC & <100%: Lightning bolt 󱐋 (no %)
-    // - Discharging: Battery level icon + %
+    // - AC & Full: Plug icon 󰚥 (no %)
+    // - AC & Charging: Lightning bolt 󱐋 (no %)
+    // - Discharging (unplugged): Battery level icon + %
     BarButton {
         visible: Desktop.batteryPresent
         icon: Desktop.batteryIcon
-        text: Desktop.discharging ? Desktop.batteryPercent + "%" : ""
+        text: Desktop.discharging ? (Desktop.batteryPercent + "%") : ""
         iconColor: Desktop.batteryCritical
             ? Theme.critical
-            : Desktop.charging
-                ? Theme.accent
-                : Theme.muted
+            : Desktop.batteryLow
+                ? Theme.warning
+                : Desktop.charging
+                    ? Theme.accent
+                    : Desktop.discharging
+                        ? Theme.foreground
+                        : Theme.muted
         foreground: Desktop.batteryCritical ? Theme.critical : Theme.foreground
+        restingColor: Desktop.batteryCritical ? Theme.dangerSurface : Theme.transparent
         tooltip: Desktop.batteryTooltip
         horizontalPadding: Desktop.discharging ? 7 : 5
         onClicked: button => {

@@ -11,6 +11,7 @@ Rectangle {
     property string tooltip: ""
     property color foreground: Theme.foreground
     property color iconColor: Theme.muted
+    property color restingColor: Theme.transparent
     property int horizontalPadding: 7
     property bool interactive: true
     property bool scrollable: false
@@ -25,7 +26,7 @@ Rectangle {
     implicitWidth: content.implicitWidth + horizontalPadding * 2
     implicitHeight: Settings.workspaceHeight + 4
     radius: height / 2
-    color: mouse.pressed ? Theme.pressed : hovered ? Theme.hover : Theme.transparent
+    color: mouse.pressed ? Theme.pressed : hovered ? Theme.hover : restingColor
     scale: mouse.pressed ? Theme.pressedScale : 1
 
     Behavior on color {
